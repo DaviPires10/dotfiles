@@ -1,0 +1,17 @@
+[[plugin.deps]]
+use = "ze0987/ffmpegthumbnailer"
+rev = "b0e5cc8"
+hash = "c29eb74a732b22da859b99bddd7d4c12"
+
+[[plugin.deps]]
+use = "yazi-rs/plugins:piper"
+rev = "bb758e2"
+hash = "e0d59bd47866a6a574c74574097e5070"
+
+[[plugin.deps]]
+use = "boydaihungst/gvfs"
+rev = "c92953c"
+hash = "d1e8d33ed36d339d5588f036dc3a9204"
+
+[flavor]
+deps = []

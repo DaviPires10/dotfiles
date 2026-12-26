@@ -1,0 +1,45 @@
+[opener]
+play = [
+  { run = "mpv --force-window %s", desc = "Play", orphan = true },
+]
+
+[open]
+prepend_rules = [
+  { url = "*.mp4", mime = "application/octet-stream", use = [ "play", "reveal" ] },
+  { mime = "image/svg+xml", use = "edit" }
+]
+
+
+[plugin]
+prepend_previewers = [
+  { mime = "video/*", run = 'ffmpegthumbnailer' },
+  { mime = "audio/*", run = 'ffmpegthumbnailer' },
+  { url = "*.mp4", mime = "application/octet-stream", run = 'ffmpegthumbnailer' },
+  { mime = "application/sqlite3", run = 'piper -- sqlite3 "$1" ".schema --indent"' },
+  { url = "*.md", run = 'piper -- CLICOLOR_FORCE=1 glow -w=$w -s=dark "$1"'},
+  { url = "*.csv", run = 'piper -- bat -p --color=always "$1"'},
+
+  { url = "folder/*", run = "folder" },
+
+  { mime = "{text/*,application/x-subrip}", run = "code" },
+
+  { url = "/run/user/*/gvfs/**/*", run = "noop" },
+  { url = "/run/media/*/**/*", run = "noop" },
+
+  # You can also use glob pattern to match paths
+  { url = "/run/user/*/gvfs/google-drive:host=gmail.com,user=*/**/*", run = "noop", prio = "high" },
+  { url = "/run/user/*/gvfs/google-drive:host=gmail.com,user=*/**/*/", run = "noop", prio = "high" },
+]
+
+prepend_preloaders = [
+  { mime = "video/*", run = "ffmpegthumbnailer" },
+  { url = "*.mp4", mime = "application/octet-stream", run = 'ffmpegthumbnailer' },
+  
+  { url = "/run/user/*/gvfs/**/*", run = "noop" },
+  { url = "/run/media/*/**/*", run = "noop" },
+
+  # You can also use glob pattern to match paths
+  { url = "/run/user/*/gvfs/google-drive:host=gmail.com,user=*/**/*", run = "noop", prio = "high" },
+  { url = "/run/user/*/gvfs/google-drive:host=gmail.com,user=*/**/*/", run = "noop", prio = "high" },
+
+]

@@ -1,0 +1,8 @@
+* {
+    main-bg:            #0F0C0AB3;
+    main-fg:            #FFE0CCE6;
+    main-br:            #774F2BE6;
+    main-ex:            #392618E6;
+    select-bg:          #F0CFAA80;
+    select-fg:          #523E29E6;
+}
