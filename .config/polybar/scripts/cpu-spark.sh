@@ -1,40 +1,35 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Spark blocks (8 levels)
 SPARKS=(▁ ▂ ▃ ▄ ▅ ▆ ▇ █)
 
-# Read CPU usage
-read cpu user nice system idle iowait irq softirq steal guest < /proc/stat
-
-PREV_TOTAL=$((user+nice+system+idle+iowait+irq+softirq+steal))
-PREV_IDLE=$idle
+read -r _ user nice system idle iowait irq softirq steal _ < /proc/stat
+prev_total=$((user + nice + system + idle + iowait + irq + softirq + steal))
+prev_idle=$idle
 
 sleep 0.1
 
-read cpu user nice system idle iowait irq softirq steal guest < /proc/stat
+read -r _ user nice system idle iowait irq softirq steal _ < /proc/stat
+total=$((user + nice + system + idle + iowait + irq + softirq + steal))
+idle_now=$idle
 
-TOTAL=$((user+nice+system+idle+iowait+irq+softirq+steal))
-IDLE=$idle
-
-DIFF_TOTAL=$((TOTAL - PREV_TOTAL))
-DIFF_IDLE=$((IDLE - PREV_IDLE))
-
-USAGE=$(( (100 * (DIFF_TOTAL - DIFF_IDLE)) / DIFF_TOTAL ))
-
-# Generate 4 sparkline icons
-BARS=""
-for i in 0 1 2 3; do
-  LEVEL=$(( USAGE * 8 / 100 ))
-  (( LEVEL > 7 )) && LEVEL=7
-  BARS+="${SPARKS[$LEVEL]}"
-done
-
-if (( USAGE >= 75 )); then
-  COLOR="#FF5555"
-elif (( USAGE >= 50 )); then
-  COLOR="#F1FA8C"
+diff_total=$((total - prev_total))
+diff_idle=$((idle_now - prev_idle))
+if (( diff_total > 0 )); then
+    usage=$(( 100 * (diff_total - diff_idle) / diff_total ))
 else
-  COLOR="#50fa7b"
+    usage=0
+fi
+(( usage < 0 )) && usage=0
+(( usage > 100 )) && usage=100
+
+level=$(( usage * 8 / 100 ))
+(( level > 7 )) && level=7
+bar=${SPARKS[level]}
+bars="$bar$bar$bar$bar"
+
+if   (( usage >= 75 )); then color="#FF5555"
+elif (( usage >= 50 )); then color="#F1FA8C"
+else                         color="#50fa7b"
 fi
 
-echo "%{F$COLOR}${USAGE}% 󰍛 $BARS%{F-}"
+printf '%%{F%s}%d%% 󰍛 %s%%{F-}\n' "$color" "$usage" "$bars"

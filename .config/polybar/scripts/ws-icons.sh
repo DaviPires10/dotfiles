@@ -1,24 +1,30 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 INI_FILE="$SCRIPT_DIR/../colors.ini"
 
-BG_COLOR=$(grep -E "^foreground" "$INI_FILE" | awk -F'=' '{gsub(/ /,"",$2); print $2}')
-FG_COLOR=$(
-  h=${BG_COLOR#"#"};
-  printf "#%02X%02X%02X" \
-  $((255-0x${h:0:2})) \
-  $((255-0x${h:2:2})) \
-  $((255-0x${h:4:2}))
-)
+foreground=""
+while IFS='=' read -r key value; do
+    [[ "${key//[[:space:]]/}" == "foreground" ]] || continue
+    foreground="${value//[[:space:]]/}"
+    break
+done < "$INI_FILE"
 
+hex="${foreground#\#}"
+printf -v FG_COLOR "#%02X%02X%02X" \
+    $((255 - 16#${hex:0:2})) \
+    $((255 - 16#${hex:2:2})) \
+    $((255 - 16#${hex:4:2}))
+BG_COLOR="$foreground"
+
+prev=""
 render() {
-  ACTIVE_WS=$(i3-msg -t get_workspaces | jq -r '.[] | select(.focused) | .name')
-
-  i3-msg -t get_tree | jq -r \
-    --arg ACTIVE_WS "$ACTIVE_WS" \
-    --arg FG_COLOR "$FG_COLOR" \
-    --arg BG_COLOR "$BG_COLOR" '
+    local out active
+    active=$(i3-msg -t get_workspaces | jq -r '.[] | select(.focused) | .name')
+    out=$(i3-msg -t get_tree | jq -r \
+        --arg BG_COLOR "$BG_COLOR" \
+        --arg FG_COLOR "$FG_COLOR" \
+        --arg ACTIVE_WS "$active" '
 
 def icon($class; $title):
   ($class // "") as $c
@@ -80,42 +86,44 @@ def icon($class; $title):
         )
       )
     }
-	| .output =
-	    (if .name == $ACTIVE_WS then
-	        "%{T2}%{T-}"
-	      + "%{B"+ $BG_COLOR+ "}%{F" + $FG_COLOR + "}"
-	     elif .urgent then
-	        "%{A1:i3-msg workspace " + .name + ":}"
-		  +	"%{F#FF2222}"
-	      +	"%{T2}%{T-}%{F-}"
-	      +	"%{B#FF2222}%{F#FFFFFF}"
-	     else
-	        "%{A1:i3-msg workspace " + .name + ":}"
-	      + "%{T1}%{F" + $BG_COLOR + "}"
-	     end)
+    | .output =
+        (if .name == $ACTIVE_WS then
+            "%{T2}%{T-}"
+          + "%{B"+ $BG_COLOR+ "}%{F" + $FG_COLOR + "}"
+         elif .urgent then
+            "%{A1:i3-msg workspace " + .name + ":}"
+          + "%{F#FF2222}"
+          + "%{T2}%{T-}%{F-}"
+          + "%{B#FF2222}%{F#FFFFFF}"
+         else
+            "%{A1:i3-msg workspace " + .name + ":}"
+          + "%{T1}%{F" + $BG_COLOR + "}"
+         end)
 
-	  + .name
+      + .name
 
-	  + (if .icons != "" then " " + .icons else "" end)
+      + (if .icons != "" then " " + .icons else "" end)
 
-	  + (if .name == $ACTIVE_WS then
-	        "%{F-}%{B-}%{T2}%{T-}"
-		 elif .urgent then
-	        "%{F-}%{B-}"
-		  +	"%{F#FF2222}"
-	      + "%{T2}%{T-}%{F-}%{A}"
-	     else
-	        "%{F-}%{T-}%{A}"
-	     end)
-	| .output
+      + (if .name == $ACTIVE_WS then
+            "%{F-}%{B-}%{T2}%{T-}"
+         elif .urgent then
+            "%{F-}%{B-}"
+          + "%{F#FF2222}"
+          + "%{T2}%{T-}%{F-}%{A}"
+         else
+            "%{F-}%{T-}%{A}"
+         end)
+    | .output
 ]
 | join(" ")
-'
+')
+    [[ "$out" == "$prev" ]] && return
+    prev="$out"
+    echo "$out"
 }
 
-# Initial render
 render
-# Update only when workspace focus changes
-i3-msg -t subscribe '[ "workspace", "window" ]' | while read -r _; do
-  render
-done
+
+while IFS= read -r _; do
+    render
+done < <(i3-msg -t subscribe '[ "workspace", "window" ]')

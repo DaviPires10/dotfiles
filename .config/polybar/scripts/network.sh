@@ -3,14 +3,18 @@
 SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 INI_FILE="$SCRIPT_DIR/../colors.ini"
 
-BG_COLOR=$(grep -E "^foreground" "$INI_FILE" | awk -F'=' '{gsub(/ /,"",$2); print $2}')
-FG_COLOR=$(
-  h=${BG_COLOR#"#"};
-  printf "#%02X%02X%02X" \
-  $((255-0x${h:0:2})) \
-  $((255-0x${h:2:2})) \
-  $((255-0x${h:4:2}))
-)
+foreground=""
+while IFS='=' read -r key value; do
+    [[ "${key//[[:space:]]/}" == "foreground" ]] || continue
+    foreground="${value//[[:space:]]/}"
+    break
+done < "$INI_FILE"
+
+hex="${foreground#\#}"
+printf -v FG_COLOR "#%02X%02X%02X" \
+    $((255 - 16#${hex:0:2})) \
+    $((255 - 16#${hex:2:2})) \
+    $((255 - 16#${hex:4:2}))
 
 WIFI_ICON_0="󰤯 "
 WIFI_ICON_1="󰤟 "
@@ -21,8 +25,6 @@ ICON_DISCONNECTED="󰌙 "
 ICON_ETHERNET="󰌘 "
 
 OUTPUT=""
-
-# ---- Get default route interface ----
 default_if=""
 
 while read -r iface destination _; do
@@ -32,44 +34,40 @@ while read -r iface destination _; do
     fi
 done < /proc/net/route
 
-# No default route
 if [[ -z "$default_if" ]]; then
     OUTPUT="$ICON_DISCONNECTED"
 
-# ---- Ethernet ----
-elif [[ -f "/sys/class/net/$default_if/type" ]] && \
-     [[ "$(cat /sys/class/net/$default_if/type)" == "1" ]] && \
-     [[ ! -d "/sys/class/net/$default_if/wireless" ]]; then
-    OUTPUT="$ICON_ETHERNET"
+else
+    iftype=""
+    [[ -r "/sys/class/net/$default_if/type" ]] &&
+        read -r iftype < "/sys/class/net/$default_if/type"
 
-# ---- Wireless ----
-elif [[ -d "/sys/class/net/$default_if/wireless" ]]; then
+    if [[ "$iftype" == "1" && ! -d "/sys/class/net/$default_if/wireless" ]]; then
+        OUTPUT="$ICON_ETHERNET"
 
-    # Extract quality for the specific interface
-    quality=$(awk -v iface="$default_if" '
-        $1 ~ iface":" {
-            gsub(":", "", $3)
-            print int($3)
-        }
-    ' /proc/net/wireless)
+    elif [[ -d "/sys/class/net/$default_if/wireless" ]]; then
+        quality=""
+        while read -r ifname _ qraw _; do
+            if [[ "$ifname" == "${default_if}:" ]]; then
+                quality="${qraw//[^0-9]/}"
+                break
+            fi
+        done < /proc/net/wireless
 
-    if [[ -n "$quality" ]]; then
-        # quality is usually out of 70
-        percent=$(( quality * 100 / 70 ))
-
-        if   (( percent < 20 )); then OUTPUT="$WIFI_ICON_0"
-        elif (( percent < 40 )); then OUTPUT="$WIFI_ICON_1"
-        elif (( percent < 60 )); then OUTPUT="$WIFI_ICON_2"
-        elif (( percent < 80 )); then OUTPUT="$WIFI_ICON_3"
-        else                          OUTPUT="$WIFI_ICON_4"
+        if [[ -n "$quality" ]]; then
+            percent=$(( quality * 100 / 70 ))
+            if   (( percent < 20 )); then OUTPUT="$WIFI_ICON_0"
+            elif (( percent < 40 )); then OUTPUT="$WIFI_ICON_1"
+            elif (( percent < 60 )); then OUTPUT="$WIFI_ICON_2"
+            elif (( percent < 80 )); then OUTPUT="$WIFI_ICON_3"
+            else                          OUTPUT="$WIFI_ICON_4"
+            fi
+        else
+            OUTPUT="$ICON_DISCONNECTED"
         fi
     else
         OUTPUT="$ICON_DISCONNECTED"
     fi
-
-else
-    OUTPUT="$ICON_DISCONNECTED"
 fi
 
-# ---- Final Polybar formatted output ----
 printf "%%{F%s}%s%%{F-}\n" "$FG_COLOR" "$OUTPUT"

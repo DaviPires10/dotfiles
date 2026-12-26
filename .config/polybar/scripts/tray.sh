@@ -1,29 +1,29 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Configuration
 CLASS="stalonetray"
 ICON_SHOWN=""
 ICON_HIDDEN=""
 
-check_stalonetray() {
-    # We look for the window class, but filter OUT anything 
-    # that is currently a child of the "__i3_scratch" workspace.
+prev=""
+render() {
+    local out
     if i3-msg -t get_tree | jq -e --arg CLASS "$CLASS" '
         recurse(.nodes[]?, .floating_nodes[]?)
         | select(.type == "workspace" and .name != "__i3_scratch")
         | recurse(.nodes[]?, .floating_nodes[]?)
-        | select(.window_properties.class == $CLASS)
+        | select(.window_properties?.class == $CLASS)
     ' > /dev/null; then
-        echo "$ICON_SHOWN"
+        out="$ICON_SHOWN"
     else
-        echo "$ICON_HIDDEN"
+        out="$ICON_HIDDEN"
     fi
+    [[ "$out" == "$prev" ]] && return
+    prev="$out"
+    echo "$out"
 }
 
-# Initial state
-check_stalonetray
+render
 
-# Listen for window events (moving to/from scratchpad triggers a window event)
-i3-msg -t subscribe '[ "window" ]' | while read -r _; do
-    check_stalonetray
-done
+while IFS= read -r _; do
+    render
+done < <(i3-msg -t subscribe '[ "window" ]')

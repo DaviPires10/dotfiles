@@ -1,11 +1,9 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 info="$(dualsensectl battery 2>/dev/null)"
+read -r percentage status <<< "$info"
 
-[[ -z "$info" ]] && echo && exit 0
-
-status="$(awk '{print $2}' <<< "$info")"
-percentage="$(grep -oE '[0-9]+' <<< "$info")"
+[[ "$percentage" =~ ^[0-9]+$ ]] || { echo; exit 0; }
 
 if [[ "$status" == "charging" ]]; then
     icon="󰨢"

@@ -7,13 +7,12 @@ ICON_MUTED="󰸈"
 ICON_MUTED_HEADPHONES="󰟎"
 
 render() {
-    local sink port volume mute icon pct text is_headphones=0
+    local sink port volume mute icon pct text is_headphones=0 vol_line mute_line
 
     sink=$(pactl get-default-sink 2>/dev/null)
-    [[ -z "$sink" ]] && { echo; return; }
+    [[ -n "$sink" ]] || { echo; return; }
 
-    # Device icon: empty string means "speaker → use progressive ramp"
-    if [[ "$sink" == *"bluez"* ]]; then
+    if [[ "$sink" == *bluez* ]]; then
         icon="$ICON_BLUETOOTH"
     else
         port=$(pactl list sinks 2>/dev/null | awk -v s="$sink" '
@@ -27,8 +26,10 @@ render() {
         esac
     fi
 
-    volume=$(pactl get-sink-volume "$sink" 2>/dev/null | grep -oE '[0-9]+%' | head -1 | tr -d '%')
-    mute=$(pactl get-sink-mute "$sink" 2>/dev/null | awk '{print $2}')
+    vol_line=$(pactl get-sink-volume "$sink" 2>/dev/null)
+    [[ "$vol_line" =~ ([0-9]+)% ]] && volume=${BASH_REMATCH[1]} || volume=0
+    mute_line=$(pactl get-sink-mute "$sink" 2>/dev/null)
+    mute=${mute_line##* }
 
     if [[ "$mute" == "yes" ]]; then
         if (( is_headphones )); then
@@ -44,7 +45,7 @@ render() {
             else                        icon=""
             fi
         fi
-        pct=$(printf "%3d" "$volume")
+        printf -v pct "%3d" "$volume"
         text="${icon} ${pct}%"
     fi
 
@@ -62,12 +63,13 @@ update() {
 
 update
 
-# Event-driven: reacts instantly to volume, mute, default-sink, port, BT events
+# Event-driven: reacts instantly to volume, mute, default-sink, port, BT events.
+# Process substitution keeps `prev` in this shell so duplicate events stay silent.
 while true; do
-    stdbuf -oL pactl subscribe 2>/dev/null | while read -r event; do
+    while IFS= read -r event; do
         case "$event" in
             *"on sink"*|*"on server"*|*"on card"*) update ;;
         esac
-    done
+    done < <(stdbuf -oL pactl subscribe 2>/dev/null)
     sleep 1
 done
