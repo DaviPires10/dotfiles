@@ -19,9 +19,9 @@ PopupWindow {
     readonly property var targetScreen: Quickshell.screens.length > 0
         ? Quickshell.screens[0] : null
     readonly property int itemCount: SystemTray.items.values.length
-    readonly property int edgeMargin: Theme.scaledSize(10)
-    readonly property int panelPadding: Theme.scaledSize(4)
-    readonly property int itemSpacing: Theme.scaledSize(2)
+    readonly property int edgeMargin: Theme.spacingXl
+    readonly property int panelPadding: Theme.spacingSm
+    readonly property int itemSpacing: Theme.spacingXxs
     readonly property int panelWidth: Math.max(1, itemCount) * Theme.trayItemSize
         + Math.max(0, itemCount - 1) * itemSpacing + panelPadding * 2
     readonly property int panelHeight: Theme.trayItemSize + panelPadding * 2
@@ -29,7 +29,8 @@ PopupWindow {
         ? Math.max(root.edgeMargin,
             root.targetScreen.width - root.panelWidth - root.edgeMargin)
         : root.edgeMargin
-    readonly property int panelY: 35
+    readonly property int panelY: Theme.panelHeight + Theme.spacingLg
+    readonly property int rowDirection: Qt.RightToLeft
 
     visible: root.targetWindow !== null && root.targetScreen !== null
         && root.shown && root.itemCount > 0
@@ -55,6 +56,7 @@ PopupWindow {
         anchors.fill: parent
         anchors.margins: root.panelPadding
         spacing: root.itemSpacing
+        layoutDirection: root.rowDirection
 
         Repeater {
             model: SystemTray.items
@@ -110,7 +112,7 @@ PopupWindow {
                     menu: traySlot.modelData.menu
                     anchor.window: root.targetWindow
                     anchor.rect.x: root.panelX + root.panelPadding + traySlot.x
-                    anchor.rect.y: root.panelY + root.panelHeight + 2
+                    anchor.rect.y: root.panelY + root.panelHeight + Theme.spacingXxs
                 }
             }
         }
