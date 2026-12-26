@@ -639,6 +639,59 @@ cmd_restore_focus() {
     ok "Focus restored"
 }
 
+# A click outside the focused popup must hand focus to the clicked i3 window.
+# Override-redirect popup focus does not go through i3's normal click handler,
+# and i3 will not re-send input focus when the clicked container was already
+# the focused one, so force X focus back onto the resolved client window too.
+cmd_focus_outside() {
+    command -v xdotool >/dev/null 2>&1 || return 0
+    command -v i3-msg >/dev/null 2>&1 || return 0
+    command -v jq >/dev/null 2>&1 || return 0
+    local loc win name px py out focus_xid="" visible
+    loc="$(xdotool getmouselocation --shell 2>/dev/null || true)"
+    win="$(awk -F= '/^WINDOW=/{ print $2; exit }' <<<"$loc")"
+    px="$(awk -F= '/^X=/{ print $2; exit }' <<<"$loc")"
+    py="$(awk -F= '/^Y=/{ print $2; exit }' <<<"$loc")"
+    [[ "$win" =~ ^[0-9]+$ ]] || return 0
+    name="$(xdotool getwindowname "$win" 2>/dev/null || true)"
+    [[ "$name" == "quickshell" ]] && return 0
+    rm -f "$(focus_state)"
+    out="$(i3-msg "[id=$win] focus" 2>/dev/null || true)"
+    if [[ "$out" == *'"success":true'* ]]; then
+        focus_xid="$win"
+    fi
+    if [[ -z "$focus_xid" && "$px" =~ ^[0-9]+$ && "$py" =~ ^[0-9]+$ ]]; then
+        visible="$(i3-msg -t get_workspaces 2>/dev/null | jq -c '[.[] | select(.visible) | .name]' 2>/dev/null || true)"
+        if [[ -n "$visible" ]]; then
+            focus_xid="$(i3-msg -t get_tree 2>/dev/null | jq -r \
+                --argjson px "$px" --argjson py "$py" --argjson visible "$visible" '
+                [.. | objects
+                 | select(.type == "workspace" and (.name as $n | $visible | index($n)))
+                 | .. | objects
+                 | select(.window != null)
+                 | select(.rect.x <= $px and .rect.y <= $py
+                     and (.rect.x + .rect.width) > $px
+                     and (.rect.y + .rect.height) > $py)
+                 | {window: .window,
+                    floating: (.floating == true or .floating == "user_on" or .floating == "auto_on"),
+                    area: (.rect.width * .rect.height)}]
+                | sort_by([(if .floating then 0 else 1 end), .area])
+                | .[0].window // empty' 2>/dev/null | head -1)"
+        fi
+    fi
+    if [[ -z "$focus_xid" ]]; then
+        focus_xid="$(i3-msg -t get_tree 2>/dev/null | jq -r '
+            .. | objects | select(.focused? == true and (.window // null) != null)
+            | .window' 2>/dev/null | head -1)"
+    fi
+    [[ "$focus_xid" =~ ^[0-9]+$ ]] || return 0
+    if [[ "$focus_xid" != "$win" ]]; then
+        i3-msg "[id=$focus_xid] focus" >/dev/null 2>&1 || true
+    fi
+    xdotool windowfocus "$focus_xid" 2>/dev/null || true
+    ok "Window focused"
+}
+
 cmd_watch_popup() {
     local target="${1:-controlcenter}" method="${2:-close}"
     local px="${3:-0}" py="${4:-0}" pw="${5:-0}" ph="${6:-0}"
@@ -688,6 +741,8 @@ def worker():
             x, y = payload
             if pw > 0 and ph > 0 and px <= x < px + pw and py <= y < py + ph:
                 run_helper("focus-popup")
+            else:
+                run_helper("focus-outside")
 
 
 threading.Thread(target=worker, daemon=True).start()
@@ -737,7 +792,7 @@ usage: quickshell-controlcenter.sh <command> [args]
   brightness <0-100> | touchpad-toggle
   session lock|logout|suspend|reboot|shutdown
   action reload-i3|restart-polybar|reload-wallpaper|next-wallpaper|wallpaper-picker|polybar-style
-  focus-popup | restore-focus
+  focus-popup | focus-outside | restore-focus
   watch-popup <ipc-target> <ipc-method> [x y width height]
 EOF
 }
@@ -767,6 +822,7 @@ touchpad-toggle) cmd_touchpad_toggle ;;
 session) cmd_session "${1:-}" ;;
 action) cmd_action "${1:-}" ;;
 focus-popup) cmd_focus_popup ;;
+focus-outside) cmd_focus_outside ;;
 restore-focus) cmd_restore_focus ;;
 watch-popup) cmd_watch_popup "${1:-}" "${2:-}" "${3:-0}" "${4:-0}" "${5:-0}" "${6:-0}" ;;
 *) usage; exit 1 ;;
