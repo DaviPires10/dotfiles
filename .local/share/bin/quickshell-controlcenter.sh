@@ -543,6 +543,14 @@ cmd_action() {
         launch_detached polybar main
         ok "Polybar restarted"
         ;;
+    restart-picom)
+        launch_detached sh -c 'pkill -x picom 2>/dev/null || true; sleep 0.3; exec picom -b'
+        ok "Restarting picom"
+        ;;
+    restart-quickshell)
+        launch_detached sh -c 'sleep 0.4; pkill -x quickshell 2>/dev/null || true; sleep 0.8; pkill -9 -x quickshell 2>/dev/null || true; exec env QS_NO_RELOAD_POPUP=1 quickshell -p "$HOME/.config/quickshell/shell.qml"'
+        ok "Restarting Quickshell"
+        ;;
     reload-wallpaper)
         launch_detached "$scr_dir/wallpaper.sh"
         ok "Wallpaper reloaded"

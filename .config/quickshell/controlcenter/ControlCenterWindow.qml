@@ -1241,6 +1241,22 @@ ClickAwayPopup {
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.runQuickAction("restart-polybar")
                         }
+
+                        MenuRow {
+                            Layout.fillWidth: true
+                            label: "Restart Picom"
+                            navigates: true
+                            enabled: !root.controlCenterModel.busy
+                            onActivated: root.controlCenterModel.runQuickAction("restart-picom")
+                        }
+
+                        MenuRow {
+                            Layout.fillWidth: true
+                            label: "Restart Quickshell"
+                            navigates: true
+                            enabled: !root.controlCenterModel.busy
+                            onActivated: root.controlCenterModel.runQuickAction("restart-quickshell")
+                        }
                     }
 
                     SectionLabel {
