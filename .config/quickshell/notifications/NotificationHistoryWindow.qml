@@ -107,32 +107,31 @@ ClickAwayPopup {
                             required property var modelData
 
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Math.max(82, historyContent.implicitHeight + 26)
+                            Layout.preferredHeight: Math.max(82, historyContent.implicitHeight + 28)
                             radius: Theme.notificationCardRadius
                             color: historyEntry.modelData.urgencyName === "critical" ? Theme.dangerSurface : Theme.surface
                             border.color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.popupBorder
                             border.width: Theme.controlBorderWidth
 
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                width: Theme.notificationAccentWidth
-                                color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.accent
-                                radius: Theme.notificationAccentRadius
-                            }
-
-                            ColumnLayout {
-                                id: historyContent
-
+                            RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 16
-                                anchors.rightMargin: 12
-                                anchors.topMargin: 12
-                                anchors.bottomMargin: 12
-                                spacing: Theme.tightSpacing
+                                anchors.margins: Theme.scaledSize(14)
+                                spacing: Theme.spacingXxl
 
-                                RowLayout {
+                                Rectangle {
+                                    Layout.preferredWidth: Theme.notificationAccentWidth
+                                    Layout.fillHeight: true
+                                    radius: Theme.notificationAccentRadius
+                                    color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.accent
+                                }
+
+                                ColumnLayout {
+                                    id: historyContent
+
+                                    Layout.fillWidth: true
+                                    spacing: Theme.tightSpacing
+
+                                    RowLayout {
                                     Layout.fillWidth: true
                                     spacing: Theme.listSpacing * 2
 
@@ -179,13 +178,14 @@ ClickAwayPopup {
 
                                 // Only notifications that are still open keep
                                 // working actions.
-                                NotificationActions {
-                                    Layout.topMargin: Theme.tightSpacing
-                                    actions: root.notificationModel.actionable[historyEntry.modelData.key]
-                                        ? root.notificationModel.actionsFor(historyEntry.modelData.key) : []
-                                    critical: historyEntry.modelData.urgencyName === "critical"
-                                    showDefault: true
-                                    onInvoked: identifier => root.notificationModel.invokeAction(historyEntry.modelData.key, identifier)
+                                    NotificationActions {
+                                        Layout.topMargin: Theme.tightSpacing
+                                        actions: root.notificationModel.actionable[historyEntry.modelData.key]
+                                            ? root.notificationModel.actionsFor(historyEntry.modelData.key) : []
+                                        critical: historyEntry.modelData.urgencyName === "critical"
+                                        showDefault: true
+                                        onInvoked: identifier => root.notificationModel.invokeAction(historyEntry.modelData.key, identifier)
+                                    }
                                 }
                             }
                         }
