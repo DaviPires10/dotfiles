@@ -22,3 +22,7 @@ The scripts create `~/.config/hyde` and the HyDE cache directories on demand.
 
 Heavy application data, browser profiles, game saves, logs, caches, and credential
 stores were not collected. Configuration-only files from small apps are included.
+
+HyDE options (`rofiStyle`, `rofiScale`, wallpaper path, wallbash curve, etc.) live at
+the top of `.local/share/bin/globalcontrol.sh`. Only the `polybar.dcol` and
+`rofi.dcol` wallbash templates are collected.

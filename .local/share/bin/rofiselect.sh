@@ -72,6 +72,7 @@ RofiSel=$(
 #// apply rofi style
 
 if [[ -n "${RofiSel}" ]]; then
-    set_conf "rofiStyle" "${RofiSel}"
+    # Persist the choice directly in globalcontrol.sh (no hyde.conf).
+    sed -i "s/^rofiStyle=.*/rofiStyle=\"${RofiSel}\"/" "${scrDir}/globalcontrol.sh"
     notify-send -a "t1" -r 91190 -t 2200 -i "${rofiAssetDir}/style_${RofiSel}.png" " style ${RofiSel} applied..."
 fi

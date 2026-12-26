@@ -11,6 +11,15 @@ export hashMech="sha1sum"
 # HyDE config/cache directories may not exist yet on a fresh checkout.
 mkdir -p "${hydeConfDir}" "${cacheDir}" "${thmbDir}" "${dcolDir}"
 
+#// hyde options (edit here; no separate hyde.conf)
+enableWallDcol=1                # 0: theme colors, 1: auto, 2: force dark, 3: force light
+wallFramerate=60
+wallTransDuration=0.4
+wallAddCustomPath=("${HOME}/Pictures/Wallpapers")
+wallbashCustomCurve=""          # 9 lines of "<brightness> <saturation>" joined by \n
+rofiStyle="4"
+rofiScale=11
+
 get_hashmap()
 {
     wallHash=()
@@ -51,8 +60,6 @@ get_hashmap()
     fi
 }
 
-[[ -f "${hydeConfDir}/hyde.conf" ]] && source "${hydeConfDir}/hyde.conf"
-
 case "${enableWallDcol}" in
     0|1|2|3) ;;
     *) enableWallDcol=0 ;;
@@ -87,20 +94,6 @@ get_aurhlpr()
         aurhlpr="yay"
     elif pkg_installed paru; then
         aurhlpr="paru"
-    fi
-}
-
-set_conf()
-{
-    local varName="${1}"
-    local varData="${2}"
-    mkdir -p "${hydeConfDir}"
-    touch "${hydeConfDir}/hyde.conf"
-
-    if grep -q "^${varName}=" "${hydeConfDir}/hyde.conf"; then
-        sed -i "/^${varName}=/c${varName}=\"${varData}\"" "${hydeConfDir}/hyde.conf"
-    else
-        echo "${varName}=\"${varData}\"" >> "${hydeConfDir}/hyde.conf"
     fi
 }
 
