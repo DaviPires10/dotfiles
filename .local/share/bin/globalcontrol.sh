@@ -2,14 +2,13 @@
 
 #// hyde envs
 export confDir="${XDG_CONFIG_HOME:-$HOME/.config}"
-export hydeConfDir="${confDir}/hyde"
 export cacheDir="$HOME/.cache/hyde"
 export thmbDir="${cacheDir}/thumbs"
 export dcolDir="${cacheDir}/dcols"
 export hashMech="sha1sum"
 
-# HyDE config/cache directories may not exist yet on a fresh checkout.
-mkdir -p "${hydeConfDir}" "${cacheDir}" "${thmbDir}" "${dcolDir}"
+# HyDE cache directories may not exist yet on a fresh checkout.
+mkdir -p "${cacheDir}" "${thmbDir}" "${dcolDir}"
 
 #// hyde options (edit here; no separate hyde.conf)
 enableWallDcol=1                # 0: theme colors, 1: auto, 2: force dark, 3: force light
@@ -65,7 +64,10 @@ case "${enableWallDcol}" in
     *) enableWallDcol=0 ;;
 esac
 
-export wallbashDir="${hydeConfDir}/wallbash"
+export wallbashTpls=(
+    "${confDir}/polybar/polybar.dcol"
+    "${confDir}/rofi/rofi.dcol"
+)
 export enableWallDcol
 
 # I still need a way to make it dynamic

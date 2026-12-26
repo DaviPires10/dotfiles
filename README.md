@@ -16,7 +16,7 @@ cp -a .local/share/bin/. ~/.local/share/bin/
 cp -a .zshrc .zshenv ~/
 ```
 
-The scripts create `~/.config/hyde` and the HyDE cache directories on demand.
+The scripts create the HyDE cache directories on demand; no `~/.config/hyde` is used.
 
 ## Exclusions
 
@@ -24,5 +24,5 @@ Heavy application data, browser profiles, game saves, logs, caches, and credenti
 stores were not collected. Configuration-only files from small apps are included.
 
 HyDE options (`rofiStyle`, `rofiScale`, wallpaper path, wallbash curve, etc.) live at
-the top of `.local/share/bin/globalcontrol.sh`. Only the `polybar.dcol` and
-`rofi.dcol` wallbash templates are collected.
+the top of `.local/share/bin/globalcontrol.sh`. The wallbash templates live beside
+the configs they drive: `.config/polybar/polybar.dcol` and `.config/rofi/rofi.dcol`.
