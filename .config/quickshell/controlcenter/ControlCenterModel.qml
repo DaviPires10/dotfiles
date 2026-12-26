@@ -1,0 +1,318 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.core
+
+Scope {
+    id: root
+
+    readonly property var pages: ["overview", "network", "bluetooth", "audio", "session", "actions", "keybinds"]
+
+    property bool visible: false
+    property string page: "overview"
+    property bool busy: false
+    property string message: ""
+    property bool messageIsError: false
+
+    property bool wifiEnabled: false
+    property string wifiSsid: ""
+    property string wifiDevice: ""
+    property var networks: []
+
+    property bool bluetoothPowered: false
+    property bool bluetoothDiscovering: false
+    property var btDevices: []
+
+    property int volume: 0
+    property bool volumeMuted: false
+    property string sinkName: ""
+    property string sinkDescription: ""
+    property int micVolume: 0
+    property bool micMuted: false
+    property string sourceName: ""
+    property string sourceDescription: ""
+    property var sinks: []
+    property var sources: []
+
+    property int brightness: -1
+    property bool touchpadEnabled: false
+    property var keybinds: []
+    property string hostname: ""
+    property string username: ""
+
+    property bool snapshotQueued: false
+    property int scanPolls: 0
+    property int rescanPolls: 0
+
+    function open() {
+        root.visible = true;
+        root.page = "overview";
+        root.message = "";
+        root.messageIsError = false;
+        root.refresh();
+    }
+
+    function close() {
+        root.visible = false;
+        root.page = "overview";
+        root.message = "";
+        root.messageIsError = false;
+        root.scanPolls = 0;
+        root.rescanPolls = 0;
+    }
+
+    function toggle() {
+        if (root.visible) root.close();
+        else root.open();
+    }
+
+    function openPage(name) {
+        if (root.pages.indexOf(name) < 0) name = "overview";
+        root.visible = true;
+        root.page = name;
+        root.message = "";
+        root.messageIsError = false;
+        root.refresh();
+    }
+
+    function setPage(name) {
+        if (root.pages.indexOf(name) < 0) name = "overview";
+        root.page = name;
+        root.message = "";
+        root.messageIsError = false;
+        root.refresh();
+    }
+
+    function refresh() {
+        if (snapshotProcess.running) {
+            root.snapshotQueued = true;
+            return;
+        }
+        snapshotProcess.running = true;
+    }
+
+    function applySnapshot(text) {
+        const nextNetworks = [];
+        const nextDevices = [];
+        const nextSinks = [];
+        const nextSources = [];
+        const nextKeybinds = [];
+
+        let wifiOn = false, wifiSsid = "", wifiDev = "";
+        let btOn = false, btDiscovering = false;
+        let vol = 0, volMuted = false, sink = "", sinkDesc = "";
+        let micVol = 0, micMuted = false, source = "", sourceDesc = "";
+        let bright = -1, touchpad = false, host = "", user = "";
+
+        const lines = String(text || "").split("\n");
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (line.length === 0) continue;
+            const f = line.split("\t");
+            switch (f[0]) {
+            case "wifi":
+                wifiOn = f[1] === "1";
+                wifiSsid = f[2] || "";
+                wifiDev = f[3] || "";
+                break;
+            case "network":
+                if (!f[2]) break;
+                nextNetworks.push({
+                    "inUse": f[1] === "1",
+                    "ssid": f[2],
+                    "signal": parseInt(f[3], 10) || 0,
+                    "security": f[4] || "",
+                    "saved": f[5] === "1"
+                });
+                break;
+            case "bluetooth":
+                btOn = f[1] === "1";
+                btDiscovering = f[2] === "1";
+                break;
+            case "bt":
+                if (!f[1]) break;
+                nextDevices.push({
+                    "mac": f[1],
+                    "name": f[2] || f[1],
+                    "paired": f[3] === "1",
+                    "connected": f[4] === "1"
+                });
+                break;
+            case "audio":
+                vol = parseInt(f[1], 10) || 0;
+                volMuted = f[2] === "1";
+                sink = f[3] || "";
+                sinkDesc = f[4] || "";
+                break;
+            case "mic":
+                micVol = parseInt(f[1], 10) || 0;
+                micMuted = f[2] === "1";
+                source = f[3] || "";
+                sourceDesc = f[4] || "";
+                break;
+            case "sink":
+                if (!f[1]) break;
+                nextSinks.push({"name": f[1], "description": f[2] || f[1], "isDefault": f[3] === "1"});
+                break;
+            case "source":
+                if (!f[1]) break;
+                nextSources.push({"name": f[1], "description": f[2] || f[1], "isDefault": f[3] === "1"});
+                break;
+            case "brightness":
+                bright = parseInt(f[1], 10);
+                if (isNaN(bright)) bright = -1;
+                break;
+            case "touchpad":
+                touchpad = f[1] === "1";
+                break;
+            case "keybind":
+                if (!f[1]) break;
+                nextKeybinds.push({"key": f[1], "description": f[2] || ""});
+                break;
+            case "host":
+                host = f[1] || "";
+                user = f[2] || "";
+                break;
+            }
+        }
+
+        nextNetworks.sort((a, b) => (Number(b.inUse) - Number(a.inUse)) || (b.signal - a.signal));
+        nextDevices.sort((a, b) => (Number(b.connected) - Number(a.connected))
+            || (Number(b.paired) - Number(a.paired)) || a.name.localeCompare(b.name));
+
+        root.wifiEnabled = wifiOn;
+        root.wifiSsid = wifiSsid;
+        root.wifiDevice = wifiDev;
+        root.networks = nextNetworks;
+        root.bluetoothPowered = btOn;
+        root.bluetoothDiscovering = btDiscovering;
+        root.btDevices = nextDevices;
+        root.volume = vol;
+        root.volumeMuted = volMuted;
+        root.sinkName = sink;
+        root.sinkDescription = sinkDesc;
+        root.micVolume = micVol;
+        root.micMuted = micMuted;
+        root.sourceName = source;
+        root.sourceDescription = sourceDesc;
+        root.sinks = nextSinks;
+        root.sources = nextSources;
+        root.brightness = bright;
+        root.touchpadEnabled = touchpad;
+        root.keybinds = nextKeybinds;
+        root.hostname = host;
+        root.username = user;
+    }
+
+    function runAction(args) {
+        if (root.busy) return;
+        root.busy = true;
+        root.snapshotQueued = false;
+        root.message = "";
+        root.messageIsError = false;
+        actionProcess.command = Commands.helperCommand(args);
+        actionProcess.running = true;
+    }
+
+    function afterAction(label) {
+        if (label === "wifi-rescan") root.rescanPolls = 4;
+        else if (label === "bt-scan") root.scanPolls = 4;
+    }
+
+    function toggleWifi() { root.runAction(["wifi-toggle"]); }
+    function rescanWifi() { root.afterAction("wifi-rescan"); root.runAction(["wifi-rescan"]); }
+    function connectWifi(ssid, password) {
+        const args = ["wifi-connect", ssid];
+        if (password && password.length > 0) args.push(password);
+        root.runAction(args);
+    }
+    function disconnectWifi() { root.runAction(["wifi-disconnect"]); }
+
+    function toggleBluetooth() { root.runAction(["bt-toggle"]); }
+    function startBluetoothScan() { root.afterAction("bt-scan"); root.runAction(["bt-scan"]); }
+    function btConnect(mac) { root.runAction(["bt-connect", mac]); }
+    function btDisconnect(mac) { root.runAction(["bt-disconnect", mac]); }
+    function btPair(mac) { root.runAction(["bt-pair", mac]); }
+
+    function setVolume(value) { root.runAction(["audio-volume", String(Math.round(value))]); }
+    function toggleVolumeMute() { root.runAction(["audio-mute-toggle"]); }
+    function setMicVolume(value) { root.runAction(["mic-volume", String(Math.round(value))]); }
+    function toggleMicMute() { root.runAction(["mic-mute-toggle"]); }
+    function setSink(name) { root.runAction(["sink-set", name]); }
+    function setSource(name) { root.runAction(["source-set", name]); }
+
+    function setBrightness(value) { root.runAction(["brightness", String(Math.round(value))]); }
+    function toggleTouchpad() { root.runAction(["touchpad-toggle"]); }
+    function sessionAction(action) { root.runAction(["session", action]); }
+    function runQuickAction(id) { root.runAction(["action", id]); }
+
+    Process {
+        id: snapshotProcess
+        command: Commands.helperCommand(["snapshot"])
+        running: false
+        stdout: StdioCollector { id: snapshotOutput }
+        stderr: StdioCollector { id: snapshotError }
+        onExited: (exitCode, exitStatus) => {
+            if (exitStatus === 0 && exitCode === 0) {
+                root.applySnapshot(snapshotOutput.text);
+            } else {
+                const detail = snapshotError.text.trim();
+                root.message = detail.length > 0 ? detail : "Unable to read system state";
+                root.messageIsError = true;
+            }
+            if (root.snapshotQueued) {
+                root.snapshotQueued = false;
+                Qt.callLater(root.refresh);
+            }
+        }
+    }
+
+    Process {
+        id: actionProcess
+        command: ["true"]
+        running: false
+        property string lastLabel: ""
+        stdout: StdioCollector { id: actionOutput }
+        stderr: StdioCollector { id: actionError }
+        onExited: (exitCode, exitStatus) => {
+            root.busy = false;
+            const out = actionOutput.text.trim();
+            const err = actionError.text.trim();
+            if (exitStatus === 0 && exitCode === 0) {
+                root.message = out.startsWith("ok\t") ? out.slice(3) : out;
+                root.messageIsError = false;
+            } else {
+                root.message = err.length > 0 ? err : (out.length > 0 ? out : "Action failed");
+                root.messageIsError = true;
+            }
+            root.refresh();
+        }
+    }
+
+    Timer {
+        interval: 2500
+        repeat: true
+        running: root.scanPolls > 0
+        onTriggered: {
+            root.scanPolls -= 1;
+            root.refresh();
+        }
+    }
+
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.rescanPolls > 0
+        onTriggered: {
+            root.rescanPolls -= 1;
+            root.refresh();
+        }
+    }
+
+    Timer {
+        interval: 5000
+        repeat: true
+        running: root.visible && root.page === "bluetooth" && root.bluetoothPowered
+        onTriggered: root.refresh()
+    }
+}

@@ -1,0 +1,133 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.core
+import qs.controlcenter
+import qs.notifications
+
+pragma ComponentBehavior: Bound
+
+ShellRoot {
+    id: root
+
+    // 1x1 top-left anchor used by every PopupWindow in the shell.
+    PanelWindow {
+        id: anchorWindow
+
+        anchors {
+            top: true
+            left: true
+        }
+
+        implicitWidth: 1
+        implicitHeight: 1
+        exclusiveZone: 0
+        focusable: false
+        color: Theme.transparent
+    }
+
+    NotificationModel {
+        id: notificationModel
+    }
+
+    ControlCenterModel {
+        id: controlCenterModel
+    }
+
+    ControlCenterWindow {
+        id: controlCenterWindow
+
+        targetWindow: anchorWindow
+        controlCenterModel: controlCenterModel
+        notificationModel: notificationModel
+    }
+
+    NotificationPopupWindow {
+        id: notificationPopup
+
+        targetWindow: anchorWindow
+        notificationModel: notificationModel
+    }
+
+    NotificationHistoryWindow {
+        id: notificationHistory
+
+        targetWindow: anchorWindow
+        notificationModel: notificationModel
+    }
+
+    Connections {
+        target: controlCenterModel
+
+        function onVisibleChanged() {
+            if (controlCenterModel.visible)
+                notificationModel.closeHistory();
+        }
+    }
+
+    Connections {
+        target: notificationModel
+
+        function onHistoryVisibleChanged() {
+            if (notificationModel.historyVisible)
+                controlCenterModel.close();
+        }
+    }
+
+    IpcHandler {
+        target: "controlcenter"
+
+        function open(): void {
+            controlCenterModel.open();
+        }
+
+        function close(): void {
+            controlCenterModel.close();
+        }
+
+        function toggle(): void {
+            controlCenterModel.toggle();
+        }
+
+        function openPage(page: string): void {
+            if (page === "notifications") {
+                controlCenterModel.close();
+                notificationModel.openHistory();
+            } else {
+                controlCenterModel.openPage(page);
+            }
+        }
+
+        function visible(): bool {
+            return controlCenterModel.visible;
+        }
+    }
+
+    IpcHandler {
+        target: "notifications"
+
+        function openHistory(): void {
+            notificationModel.openHistory();
+        }
+
+        function closeHistory(): void {
+            notificationModel.closeHistory();
+        }
+
+        function toggleHistory(): void {
+            notificationModel.toggleHistory();
+        }
+
+        function clearHistory(): void {
+            notificationModel.clearHistory();
+        }
+
+        function toggleDnd(): void {
+            notificationModel.setDoNotDisturb(!notificationModel.doNotDisturb);
+        }
+
+        function dnd(): bool {
+            return notificationModel.doNotDisturb;
+        }
+    }
+}
