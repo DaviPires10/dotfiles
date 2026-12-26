@@ -8,8 +8,24 @@ set -u
 scr_dir="$(dirname "$(realpath "$0")")"
 keybind_file="${XDG_CONFIG_HOME:-$HOME/.config}/i3/keybinds.conf"
 
+shopt -s extglob
+
+# Assignment-only variant avoids the per-field fork of $(clean ...).
+cleanvar() {
+    local __out="${2:-}"
+    __out="${__out//$'\t'/ }"
+    __out="${__out//$'\r'/ }"
+    __out="${__out//$'\n'/ }"
+    __out="${__out//+([[:space:]])/ }"
+    __out="${__out#"${__out%%[![:space:]]*}"}"
+    __out="${__out%"${__out##*[![:space:]]}"}"
+    printf -v "$1" '%s' "$__out"
+}
+
 clean() {
-    tr '\t\r\n' '   ' <<<"${1:-}" | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
+    local __cleaned
+    cleanvar __cleaned "${1:-}"
+    printf '%s' "$__cleaned"
 }
 
 fail() {
@@ -47,6 +63,9 @@ cmd_snapshot() {
     local bt_power="no" bt_disc="no"
     local default_sink default_source sink_vol source_vol
     local brightness_val="" touchpad_enabled=0
+    local c_wifi_ssid c_wifi_dev c_ssid c_security c_name c_sink c_desc c_source
+    local c_default_sink c_sink_desc c_default_source c_source_desc c_key c_desc_txt c_host c_user
+    local c_bt_name
 
     # --- Wi-Fi ---
     [[ "$(wifi_state)" == "enabled" ]] && wifi_on=1
@@ -94,14 +113,18 @@ cmd_snapshot() {
         done < <(timeout 6 nmcli -t --escape yes -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null)
     fi
 
-    printf 'wifi\t%s\t%s\t%s\n' "$wifi_on" "$(clean "$wifi_ssid")" "$(clean "$wifi_dev")"
+    cleanvar c_wifi_ssid "$wifi_ssid"
+    cleanvar c_wifi_dev "$wifi_dev"
+    printf 'wifi\t%s\t%s\t%s\n' "$wifi_on" "$c_wifi_ssid" "$c_wifi_dev"
 
     for ssid in "${!ssid_order[@]}"; do
         local is_saved=0
         [[ -n "${saved[$ssid]:-}" ]] && is_saved=1
+        cleanvar c_ssid "$ssid"
+        cleanvar c_security "${seen_security[$ssid]:-}"
         printf 'network\t%s\t%s\t%s\t%s\t%s\n' \
-            "${seen_active[$ssid]:-0}" "$(clean "$ssid")" \
-            "${seen_signal[$ssid]:-0}" "$(clean "${seen_security[$ssid]:-}")" "$is_saved"
+            "${seen_active[$ssid]:-0}" "$c_ssid" \
+            "${seen_signal[$ssid]:-0}" "$c_security" "$is_saved"
     done
 
     # --- Bluetooth ---
@@ -115,15 +138,21 @@ cmd_snapshot() {
     while IFS= read -r line; do
         [[ "$line" == Device\ * ]] || continue
         local mac name info paired=0 connected=0 info_name
-        mac="$(awk '{print $2}' <<<"$line")"
-        name="$(cut -d' ' -f3- <<<"$line")"
+        read -r _ mac name <<<"$line"
         [[ "$mac" =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]] || continue
         info="$(timeout 2 bluetoothctl info "$mac" 2>/dev/null)"
         [[ "$info" =~ Paired:\ yes ]] && paired=1
         [[ "$info" =~ Connected:\ yes ]] && connected=1
-        info_name="$(awk -F': ' '/^[[:space:]]*Name:/ { print $2; exit }' <<<"$info")"
+        info_name=""
+        while IFS= read -r info_line; do
+            if [[ "$info_line" =~ ^[[:space:]]*Name:[[:space:]]*(.*)$ ]]; then
+                info_name="${BASH_REMATCH[1]}"
+                break
+            fi
+        done <<<"$info"
         [[ -n "$info_name" ]] && name="$info_name"
-        printf 'bt\t%s\t%s\t%s\t%s\n' "$mac" "$(clean "$name")" "$paired" "$connected"
+        cleanvar c_bt_name "$name"
+        printf 'bt\t%s\t%s\t%s\t%s\n' "$mac" "$c_bt_name" "$paired" "$connected"
     done < <(timeout 3 bluetoothctl devices 2>/dev/null)
 
     # --- Audio ---
@@ -145,10 +174,14 @@ cmd_snapshot() {
     local sink_json sink_desc="" source_desc=""
     sink_json="$(timeout 3 pactl -f json list sinks 2>/dev/null)"
     if [[ -n "$sink_json" && -n "$default_sink" ]]; then
-        sink_desc="$(jq -r --arg n "$default_sink" '.[] | select(.name == $n) | .description // ""' <<<"$sink_json" 2>/dev/null | head -n1)"
+        local sink_rows
+        sink_rows="$(jq -r --arg n "$default_sink" '.[] | select(.name == $n) | .description // ""' <<<"$sink_json" 2>/dev/null | head -n1)"
+        sink_desc="$sink_rows"
         while IFS=$'\t' read -r name desc; do
             [[ -n "$name" ]] || continue
-            printf 'sink\t%s\t%s\t%s\n' "$(clean "$name")" "$(clean "$desc")" \
+            cleanvar c_sink "$name"
+            cleanvar c_desc "$desc"
+            printf 'sink\t%s\t%s\t%s\n' "$c_sink" "$c_desc" \
                 "$([[ "$name" == "$default_sink" ]] && echo 1 || echo 0)"
         done < <(jq -r '.[] | [.name, (.description // .name)] | @tsv' <<<"$sink_json" 2>/dev/null)
     fi
@@ -160,13 +193,19 @@ cmd_snapshot() {
         while IFS=$'\t' read -r name desc; do
             [[ -n "$name" ]] || continue
             [[ "$name" == *.monitor ]] && continue
-            printf 'source\t%s\t%s\t%s\n' "$(clean "$name")" "$(clean "$desc")" \
+            cleanvar c_source "$name"
+            cleanvar c_desc "$desc"
+            printf 'source\t%s\t%s\t%s\n' "$c_source" "$c_desc" \
                 "$([[ "$name" == "$default_source" ]] && echo 1 || echo 0)"
         done < <(jq -r '.[] | select(.properties["device.class"] != "monitor") | [.name, (.description // .name)] | @tsv' <<<"$source_json" 2>/dev/null)
     fi
 
-    printf 'audio\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$(clean "$default_sink")" "$(clean "$sink_desc")"
-    printf 'mic\t%s\t%s\t%s\t%s\n' "$vol_source" "$muted_source" "$(clean "$default_source")" "$(clean "$source_desc")"
+    cleanvar c_default_sink "$default_sink"
+    cleanvar c_sink_desc "$sink_desc"
+    cleanvar c_default_source "$default_source"
+    cleanvar c_source_desc "$source_desc"
+    printf 'audio\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$c_default_sink" "$c_sink_desc"
+    printf 'mic\t%s\t%s\t%s\t%s\n' "$vol_source" "$muted_source" "$c_default_source" "$c_source_desc"
 
     # --- Brightness ---
     brightness_val="$(timeout 2 brightnessctl -m 2>/dev/null |
@@ -219,15 +258,21 @@ cmd_snapshot() {
             [[ "$line" == bindcode* ]] && key="code $key"
             key="${key//\$mod/Super}"
             key="${key//\$alt/Alt}"
-            desc="$(clean "$desc")"
-            if [[ -z "$desc" ]]; then
-                desc="$(clean "$cmd")"
+            cleanvar c_desc_txt "$desc"
+            if [[ -z "$c_desc_txt" ]]; then
+                cleanvar c_desc_txt "$cmd"
             fi
-            printf 'keybind\t%s\t%s\n' "$(clean "$key")" "$desc"
+            cleanvar c_key "$key"
+            printf 'keybind\t%s\t%s\n' "$c_key" "$c_desc_txt"
         done < "$keybind_file"
     fi
 
-    printf 'host\t%s\t%s\n' "$(clean "$(uname -n 2>/dev/null)")" "$(clean "$(id -un 2>/dev/null)")"
+    local host_raw user_raw
+    host_raw="$(uname -n 2>/dev/null)"
+    user_raw="$(id -un 2>/dev/null)"
+    cleanvar c_host "$host_raw"
+    cleanvar c_user "$user_raw"
+    printf 'host\t%s\t%s\n' "$c_host" "$c_user"
 }
 
 # --- Wi-Fi actions ---

@@ -289,6 +289,21 @@ Scope {
         }
     }
 
+    Component.onCompleted: {
+        // Prewarm the state cache so first open renders live values immediately.
+        root.refresh();
+    }
+
+    Timer {
+        interval: 20000
+        repeat: true
+        running: true
+        onTriggered: {
+            if (!root.visible && !root.busy)
+                root.refresh();
+        }
+    }
+
     Timer {
         interval: 2500
         repeat: true
