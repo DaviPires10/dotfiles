@@ -95,14 +95,14 @@ Singleton {
         root.surfaceHover = mix(base, c1, 0.46);
         root.surfaceActive = mix(base, c1, 0.40);
         root.border = mix(base, c1, 0.58);
-        root.borderStrong = c3;
-        root.text = mix(fg, c3, 0.22);
-        root.textStrong = mix(fg, c3, 0.05);
-        root.paletteTextMuted = mix(c2, fg, 0.40);
-        root.placeholder = mix(c1, fg, 0.15);
-        root.accent = c3;
-        root.accentSecondary = c2;
-        root.accentText = readableText("#14100e", c3);
+        root.accent = ensureContrast(c3, [root.bg, root.surface, root.surfaceHover], 4.5);
+        root.accentSecondary = ensureContrast(c2, [root.bg, root.surface, root.surfaceActive], 4.5);
+        root.borderStrong = ensureContrast(c3, [root.bg, root.surface], 3.0);
+        root.text = ensureContrast(mix(fg, c3, 0.22), [root.bg, root.surface, root.surfaceHover], 4.5);
+        root.textStrong = ensureContrast(mix(fg, c3, 0.05), [root.bg, root.surface, root.surfaceHover], 7.0);
+        root.paletteTextMuted = ensureContrast(mix(c2, fg, 0.40), [root.bg, root.surface, root.surfaceHover], 4.5);
+        root.placeholder = ensureContrast(mix(c1, fg, 0.15), [root.bg, root.surface, root.surfaceHover], 3.5);
+        root.accentText = readableText("#14100e", root.accent);
         root.dangerSurface = mix(base, "#cf7367", 0.28);
     }
 
@@ -131,12 +131,42 @@ Singleton {
         return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
     }
 
+    function contrastRatio(a, b) {
+        const la = luminance(a);
+        const lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    function minimumContrast(color, backgrounds) {
+        let minimum = Infinity;
+        for (let i = 0; i < backgrounds.length; i++) {
+            const ratio = contrastRatio(color, backgrounds[i]);
+            if (ratio < minimum) minimum = ratio;
+        }
+        return minimum;
+    }
+
+    // dcol palettes come from the wallpaper and can put dark text colors on a
+    // dark shell. Walk the color toward the opposite pole until WCAG contrast
+    // clears the target on every surface the role is drawn over.
+    function ensureContrast(color, backgrounds, target) {
+        const list = Array.isArray(backgrounds) ? backgrounds : [backgrounds];
+        if (minimumContrast(color, list) >= target) return color;
+        let surfaceLum = 0;
+        for (let i = 0; i < list.length; i++) surfaceLum += luminance(list[i]);
+        const pole = surfaceLum / list.length < 0.5 ? "#ffffff" : "#000000";
+        for (let step = 1; step <= 20; step++) {
+            const candidate = mix(color, pole, step / 20);
+            if (minimumContrast(candidate, list) >= target) return candidate;
+        }
+        return minimumContrast("#ffffff", list) >= minimumContrast("#000000", list) ? "#ffffff" : "#000000";
+    }
+
     function readableText(foreground, background) {
-        const fg = luminance(foreground);
-        const bg = luminance(background);
-        if ((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) >= 4.5)
+        if (contrastRatio(foreground, background) >= 4.5)
             return foreground;
-        return bg > 0.179 ? "#000000" : "#ffffff";
+        return contrastRatio("#ffffff", background) >= contrastRatio("#000000", background)
+            ? "#ffffff" : "#000000";
     }
 
     function readableTextOnSurfaces(foreground, backgrounds) {
