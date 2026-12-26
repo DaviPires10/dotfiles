@@ -62,7 +62,6 @@ def icon($class; $title):
   elif   ($c|test("[Ss]team"; "i")) then "󰓓 "
   elif   ($c|test("gamehub|omikuji"; "i")) then "󰊴 "
   elif   ($c|test("mcpelauncher-client"; "i")) then "󰍳 "
-  elif   ($c|test("stalonetray"; "i")) then ""
   else " "
   end;
 
