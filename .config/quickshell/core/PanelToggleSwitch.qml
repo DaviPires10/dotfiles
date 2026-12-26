@@ -40,10 +40,10 @@ Item {
 
         anchors.fill: parent
         radius: height / 2
-        color: root.checked ? Theme.controlSelectedFill : Theme.controlNormalFill
+        color: root.checked ? Theme.accent : Theme.controlNormalFill
         border.color: root.activeFocus ? Theme.controlFocusBorder
-            : root.hot ? Theme.controlHoverBorder
-            : root.checked ? Theme.controlSelectedBorder : Theme.controlNormalBorder
+            : root.checked ? Theme.accent
+            : root.hot ? Theme.controlHoverBorder : Theme.controlNormalBorder
         border.width: root.activeFocus ? Theme.controlFocusBorderWidth : Theme.controlBorderWidth
 
         Behavior on color { ColorAnimation { duration: Theme.animationFast } }
@@ -54,7 +54,7 @@ Item {
             radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
             x: root.checked ? parent.width - width - Theme.panelToggleInset : Theme.panelToggleInset
-            color: root.checked ? Theme.controlSelectedText : Theme.controlDisabledText
+            color: root.checked ? Theme.accentText : Theme.controlDisabledText
 
             Behavior on x {
                 NumberAnimation { duration: Theme.animationFast; easing.type: Easing.OutCubic }

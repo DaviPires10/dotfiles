@@ -279,7 +279,9 @@ Scope {
             const out = actionOutput.text.trim();
             const err = actionError.text.trim();
             if (exitStatus === 0 && exitCode === 0) {
-                root.message = out.startsWith("ok\t") ? out.slice(3) : out;
+                // Successful toggles are reflected by the widgets themselves;
+                // keep the panel clear of transient "Option on/off" banners.
+                root.message = "";
                 root.messageIsError = false;
             } else {
                 root.message = err.length > 0 ? err : (out.length > 0 ? out : "Action failed");
