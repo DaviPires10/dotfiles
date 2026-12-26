@@ -15,11 +15,13 @@ Scope {
     property bool messageIsError: false
 
     property bool wifiEnabled: false
+    property bool wifiSearching: false
     property string wifiSsid: ""
     property string wifiDevice: ""
     property var networks: []
 
     property bool bluetoothPowered: false
+    property bool bluetoothSearching: false
     property bool bluetoothDiscovering: false
     property var btDevices: []
 
@@ -43,6 +45,7 @@ Scope {
     property bool snapshotQueued: false
     property int scanPolls: 0
     property int rescanPolls: 0
+    property int settlePolls: 0
 
     function open() {
         root.visible = true;
@@ -59,6 +62,9 @@ Scope {
         root.messageIsError = false;
         root.scanPolls = 0;
         root.rescanPolls = 0;
+        root.settlePolls = 0;
+        root.wifiSearching = false;
+        root.bluetoothSearching = false;
     }
 
     function toggle() {
@@ -184,9 +190,12 @@ Scope {
         root.wifiSsid = wifiSsid;
         root.wifiDevice = wifiDev;
         root.networks = nextNetworks;
+        if (!wifiOn || nextNetworks.length > 0) root.wifiSearching = false;
+
         root.bluetoothPowered = btOn;
         root.bluetoothDiscovering = btDiscovering;
         root.btDevices = nextDevices;
+        if (!btOn || btDiscovering) root.bluetoothSearching = false;
         root.volume = vol;
         root.volumeMuted = volMuted;
         root.sinkName = sink;
@@ -210,17 +219,34 @@ Scope {
         root.snapshotQueued = false;
         root.message = "";
         root.messageIsError = false;
+        actionProcess.lastLabel = args[0] || "";
         actionProcess.command = Commands.helperCommand(args);
         actionProcess.running = true;
     }
 
     function afterAction(label) {
-        if (label === "wifi-rescan") root.rescanPolls = 4;
-        else if (label === "bt-scan") root.scanPolls = 4;
+        if (label === "wifi-rescan") {
+            root.rescanPolls = 4;
+        } else if (label === "bt-scan") {
+            root.scanPolls = 4;
+        } else if (label === "wifi-toggle") {
+            // Reconnect after radio on takes several seconds; keep sampling
+            // until the panel reflects the live SSID and network list.
+            root.settlePolls = Math.max(root.settlePolls, 12);
+        } else if (label === "bt-toggle") {
+            root.settlePolls = Math.max(root.settlePolls, 8);
+        } else if (label === "wifi-connect" || label === "wifi-disconnect"
+                   || label === "bt-connect" || label === "bt-disconnect"
+                   || label === "bt-pair") {
+            root.settlePolls = Math.max(root.settlePolls, 6);
+        }
     }
 
-    function toggleWifi() { root.runAction(["wifi-toggle"]); }
-    function rescanWifi() { root.afterAction("wifi-rescan"); root.runAction(["wifi-rescan"]); }
+    function toggleWifi() {
+        root.wifiSearching = !root.wifiEnabled;
+        root.runAction(["wifi-toggle"]);
+    }
+    function rescanWifi() { root.runAction(["wifi-rescan"]); }
     function connectWifi(ssid, password) {
         const args = ["wifi-connect", ssid];
         if (password && password.length > 0) args.push(password);
@@ -228,8 +254,11 @@ Scope {
     }
     function disconnectWifi() { root.runAction(["wifi-disconnect"]); }
 
-    function toggleBluetooth() { root.runAction(["bt-toggle"]); }
-    function startBluetoothScan() { root.afterAction("bt-scan"); root.runAction(["bt-scan"]); }
+    function toggleBluetooth() {
+        root.bluetoothSearching = !root.bluetoothPowered;
+        root.runAction(["bt-toggle"]);
+    }
+    function startBluetoothScan() { root.runAction(["bt-scan"]); }
     function btConnect(mac) { root.runAction(["bt-connect", mac]); }
     function btDisconnect(mac) { root.runAction(["bt-disconnect", mac]); }
     function btPair(mac) { root.runAction(["bt-pair", mac]); }
@@ -283,9 +312,12 @@ Scope {
                 // keep the panel clear of transient "Option on/off" banners.
                 root.message = "";
                 root.messageIsError = false;
+                root.afterAction(actionProcess.lastLabel);
             } else {
                 root.message = err.length > 0 ? err : (out.length > 0 ? out : "Action failed");
                 root.messageIsError = true;
+                root.wifiSearching = false;
+                root.bluetoothSearching = false;
             }
             root.refresh();
         }
@@ -327,9 +359,25 @@ Scope {
     }
 
     Timer {
+        interval: 1500
+        repeat: true
+        running: root.settlePolls > 0
+        onTriggered: {
+            root.settlePolls -= 1;
+            if (root.settlePolls <= 0) {
+                root.settlePolls = 0;
+                root.wifiSearching = false;
+                root.bluetoothSearching = false;
+            }
+            root.refresh();
+        }
+    }
+
+    Timer {
         interval: 5000
         repeat: true
-        running: root.visible && root.page === "bluetooth" && root.bluetoothPowered
+        running: root.visible && !root.busy
+            && (root.page === "network" || root.page === "bluetooth")
         onTriggered: root.refresh()
     }
 }

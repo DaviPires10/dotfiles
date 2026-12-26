@@ -76,6 +76,20 @@ ClickAwayPopup {
         return "On";
     }
 
+    function bluetoothDetail() {
+        if (!root.controlCenterModel.bluetoothPowered) return "Off";
+        if (root.controlCenterModel.bluetoothSearching) return "Searching...";
+        return root.connectedDeviceName();
+    }
+
+    function wifiDetail() {
+        if (!root.controlCenterModel.wifiEnabled) return "Off";
+        if (root.controlCenterModel.wifiSsid.length > 0)
+            return root.controlCenterModel.wifiSsid;
+        if (root.controlCenterModel.wifiSearching) return "Searching...";
+        return "Not connected";
+    }
+
     function requestNetwork(network) {
         if (root.controlCenterModel.busy) return;
         if (network.security.length > 0 && !network.saved) {
@@ -390,10 +404,7 @@ ClickAwayPopup {
                             label: "Wi-Fi"
                             icon: Icons.wifi
                             active: root.controlCenterModel.wifiEnabled
-                            detail: root.controlCenterModel.wifiEnabled
-                                ? (root.controlCenterModel.wifiSsid.length > 0
-                                    ? root.controlCenterModel.wifiSsid : "Not connected")
-                                : "Off"
+                            detail: root.wifiDetail()
                             onActivated: root.controlCenterModel.toggleWifi()
                         }
 
@@ -401,8 +412,7 @@ ClickAwayPopup {
                             label: "Bluetooth"
                             icon: Icons.bluetooth
                             active: root.controlCenterModel.bluetoothPowered
-                            detail: root.controlCenterModel.bluetoothPowered
-                                ? root.connectedDeviceName() : "Off"
+                            detail: root.bluetoothDetail()
                             onActivated: root.controlCenterModel.toggleBluetooth()
                         }
 
@@ -602,10 +612,6 @@ ClickAwayPopup {
                             Layout.fillWidth: true
                             label: "Network"
                             leadingLabel: Icons.network
-                            detail: root.controlCenterModel.wifiEnabled
-                                ? (root.controlCenterModel.wifiSsid.length > 0
-                                    ? root.controlCenterModel.wifiSsid : "Disconnected")
-                                : "Off"
                             navigates: true
                             onActivated: root.controlCenterModel.setPage("network")
                         }
@@ -614,8 +620,6 @@ ClickAwayPopup {
                             Layout.fillWidth: true
                             label: "Bluetooth"
                             leadingLabel: Icons.bluetooth
-                            detail: root.controlCenterModel.bluetoothPowered
-                                ? root.connectedDeviceName() : "Off"
                             navigates: true
                             onActivated: root.controlCenterModel.setPage("bluetooth")
                         }
@@ -680,67 +684,15 @@ ClickAwayPopup {
                     ToggleRow {
                         label: "Wi-Fi"
                         leadingLabel: Icons.wifi
-                        detail: root.controlCenterModel.wifiEnabled
-                            ? (root.controlCenterModel.wifiSsid.length > 0
-                                ? "Connected to " + root.controlCenterModel.wifiSsid : "Not connected")
-                            : "Disabled"
+                        detail: !root.controlCenterModel.wifiEnabled
+                            ? "Disabled"
+                            : root.controlCenterModel.wifiSsid.length > 0
+                                ? "Connected to " + root.controlCenterModel.wifiSsid
+                                : root.controlCenterModel.wifiSearching
+                                    ? "Searching for networks..." : "Not connected"
                         checked: root.controlCenterModel.wifiEnabled
                         toggleBusy: root.controlCenterModel.busy
                         onToggled: root.controlCenterModel.toggleWifi()
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        visible: root.controlCenterModel.wifiEnabled
-                            && root.controlCenterModel.wifiSsid.length > 0
-                        implicitHeight: 42
-                        radius: Theme.smallRadius
-                        color: Theme.controlSelectedFill
-                        border.color: Theme.accent
-                        border.width: Theme.controlBorderWidth
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 6
-                            spacing: 8
-
-                            IconText {
-                                Layout.alignment: Qt.AlignVCenter
-                                text: Icons.wifi
-                                color: Theme.accent
-                                font.pixelSize: Theme.fontBodySize
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 0
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: root.controlCenterModel.wifiSsid
-                                    color: Theme.textStrong
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontBodySize
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    text: "Connected on " + root.controlCenterModel.wifiDevice
-                                    color: Theme.textMuted
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontCaptionSize
-                                }
-                            }
-
-                            ShellButton {
-                                label: "Disconnect"
-                                danger: true
-                                enabled: !root.controlCenterModel.busy
-                                onActivated: root.controlCenterModel.disconnectWifi()
-                            }
-                        }
                     }
 
                     RowLayout {
@@ -766,17 +718,9 @@ ClickAwayPopup {
 
                     UiText {
                         Layout.fillWidth: true
-                        visible: !root.controlCenterModel.wifiEnabled
-                        text: "Wi-Fi is disabled"
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.fontBodySmallSize
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    UiText {
-                        Layout.fillWidth: true
                         visible: root.controlCenterModel.wifiEnabled
                             && root.controlCenterModel.networks.length === 0
+                            && !root.controlCenterModel.wifiSearching
                         text: "No networks found"
                         color: Theme.textMuted
                         font.pixelSize: Theme.fontBodySmallSize
@@ -843,20 +787,16 @@ ClickAwayPopup {
                                         }
                                     }
 
-                                    Text {
-                                        visible: networkDelegate.modelData.inUse
-                                        text: "Connected"
-                                        color: Theme.accent
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontCaptionSize
-                                        font.bold: true
-                                    }
-
                                     ShellButton {
-                                        visible: !networkDelegate.modelData.inUse
-                                        label: "Connect"
+                                        label: networkDelegate.modelData.inUse ? "Disconnect" : "Connect"
+                                        danger: networkDelegate.modelData.inUse
                                         enabled: !root.controlCenterModel.busy
-                                        onActivated: root.requestNetwork(networkDelegate.modelData)
+                                        onActivated: {
+                                            if (networkDelegate.modelData.inUse)
+                                                root.controlCenterModel.disconnectWifi();
+                                            else
+                                                root.requestNetwork(networkDelegate.modelData);
+                                        }
                                     }
                                 }
                             }
@@ -957,8 +897,9 @@ ClickAwayPopup {
                         leadingLabel: Icons.bluetooth
                         detail: !root.controlCenterModel.bluetoothPowered
                             ? "Disabled"
-                            : root.controlCenterModel.bluetoothDiscovering
-                                ? "Scanning for devices..." : "Ready"
+                            : (root.controlCenterModel.bluetoothDiscovering
+                                || root.controlCenterModel.bluetoothSearching)
+                                ? "Searching for devices..." : "Ready"
                         checked: root.controlCenterModel.bluetoothPowered
                         toggleBusy: root.controlCenterModel.busy
                         onToggled: root.controlCenterModel.toggleBluetooth()
@@ -978,27 +919,24 @@ ClickAwayPopup {
                         }
 
                         ShellButton {
-                            label: root.controlCenterModel.bluetoothDiscovering ? "Scanning" : "Scan"
-                            leadingLabel: root.controlCenterModel.bluetoothDiscovering ? Icons.refresh : Icons.bluetooth
+                            label: "Scan"
+                            leadingLabel: root.controlCenterModel.bluetoothDiscovering
+                                || root.controlCenterModel.bluetoothSearching
+                                ? Icons.refresh : Icons.bluetooth
                             enabled: root.controlCenterModel.bluetoothPowered
                                 && !root.controlCenterModel.busy
+                                && !root.controlCenterModel.bluetoothDiscovering
+                                && !root.controlCenterModel.bluetoothSearching
                             onActivated: root.controlCenterModel.startBluetoothScan()
                         }
                     }
 
                     UiText {
                         Layout.fillWidth: true
-                        visible: !root.controlCenterModel.bluetoothPowered
-                        text: "Bluetooth is disabled"
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.fontBodySmallSize
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    UiText {
-                        Layout.fillWidth: true
                         visible: root.controlCenterModel.bluetoothPowered
                             && root.controlCenterModel.btDevices.length === 0
+                            && !root.controlCenterModel.bluetoothDiscovering
+                            && !root.controlCenterModel.bluetoothSearching
                         text: "No devices known"
                         color: Theme.textMuted
                         font.pixelSize: Theme.fontBodySmallSize
@@ -1014,6 +952,7 @@ ClickAwayPopup {
                             required property var modelData
 
                             Layout.fillWidth: true
+                            visible: root.controlCenterModel.bluetoothPowered
                             implicitHeight: 44
                             radius: Theme.smallRadius
                             color: deviceDelegate.modelData.connected
@@ -1144,6 +1083,7 @@ ClickAwayPopup {
                         PanelSeparator {
                             Layout.topMargin: 2
                             Layout.bottomMargin: 2
+                            visible: root.controlCenterModel.sinks.length > 1
                         }
 
                         Repeater {
@@ -1155,6 +1095,7 @@ ClickAwayPopup {
                                 required property var modelData
 
                                 Layout.fillWidth: true
+                                visible: root.controlCenterModel.sinks.length > 1
                                 label: sinkRow.modelData.description
                                 leadingLabel: Icons.speaker
                                 detail: sinkRow.modelData.isDefault ? "Default" : ""
@@ -1225,6 +1166,7 @@ ClickAwayPopup {
                         PanelSeparator {
                             Layout.topMargin: 2
                             Layout.bottomMargin: 2
+                            visible: root.controlCenterModel.sources.length > 1
                         }
 
                         Repeater {
@@ -1236,6 +1178,7 @@ ClickAwayPopup {
                                 required property var modelData
 
                                 Layout.fillWidth: true
+                                visible: root.controlCenterModel.sources.length > 1
                                 label: sourceRow.modelData.description
                                 leadingLabel: Icons.microphone
                                 detail: sourceRow.modelData.isDefault ? "Default" : ""

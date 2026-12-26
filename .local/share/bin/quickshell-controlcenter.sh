@@ -345,13 +345,14 @@ cmd_bt_toggle() {
         ok "Bluetooth off"
     else
         timeout 5 bluetoothctl power on >/dev/null 2>&1 || fail "could not power on Bluetooth"
+        setsid bluetoothctl --timeout 10 scan on >/dev/null 2>&1 </dev/null &
         ok "Bluetooth on"
     fi
 }
 
 cmd_bt_scan() {
     [[ "$(bt_powered)" == "1" ]] || fail "Bluetooth is off"
-    setsid timeout 10 bluetoothctl scan on >/dev/null 2>&1 </dev/null &
+    setsid bluetoothctl --timeout 10 scan on >/dev/null 2>&1 </dev/null &
     ok "Scanning for devices"
 }
 

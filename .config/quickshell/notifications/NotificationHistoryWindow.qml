@@ -54,7 +54,9 @@ ClickAwayPopup {
                 spacing: Theme.spacingMd
                 eyebrow: "Recent activity"
                 title: "Notifications"
-                subtitle: root.notificationModel.history.length + " saved / newest first"
+                subtitle: root.notificationModel.history.length > 0
+                    ? root.notificationModel.history.length + " saved / newest first"
+                    : "Nothing saved yet"
 
                 ShellButton {
                     label: "Clear"
