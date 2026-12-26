@@ -17,8 +17,10 @@ RowLayout {
 
     UiText {
         visible: root.showBack
-        text: "< Back"
+        text: Icons.back + " Back"
         color: backMouse.containsMouse ? Theme.menuActionText : Theme.menuMutedText
+        font.family: Theme.iconFontFamily
+        font.pixelSize: Theme.fontBodySmallSize
 
         MouseArea {
             id: backMouse
@@ -39,8 +41,10 @@ RowLayout {
     }
 
     UiText {
-        text: "x"
+        text: Icons.close
         color: closeMouse.containsMouse ? Theme.menuActionText : Theme.menuMutedText
+        font.family: Theme.iconFontFamily
+        font.pixelSize: Theme.fontBodySmallSize
 
         MouseArea {
             id: closeMouse

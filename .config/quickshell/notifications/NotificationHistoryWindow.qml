@@ -51,18 +51,21 @@ ClickAwayPopup {
 
             LargeSurfaceHeader {
                 Layout.fillWidth: true
+                spacing: Theme.spacingMd
                 eyebrow: "Recent activity"
                 title: "Notifications"
                 subtitle: root.notificationModel.history.length + " saved / newest first"
 
                 ShellButton {
                     label: "Clear"
+                    leadingLabel: Icons.clear
                     enabled: root.notificationModel.history.length > 0
                     onActivated: root.notificationModel.clearHistory()
                 }
 
                 ShellButton {
                     label: "Close"
+                    leadingLabel: Icons.close
                     onActivated: root.notificationModel.closeHistory()
                 }
             }

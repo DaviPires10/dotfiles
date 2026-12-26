@@ -130,6 +130,7 @@ ClickAwayPopup {
 
         property string label: ""
         property string detail: ""
+        property string icon: ""
         property bool active: false
 
         signal activated
@@ -158,11 +159,12 @@ ClickAwayPopup {
             anchors.rightMargin: 10
             spacing: 8
 
-            Rectangle {
-                Layout.preferredWidth: 8
-                Layout.preferredHeight: 8
-                radius: 4
+            IconText {
+                Layout.preferredWidth: Theme.scaledSize(18)
+                Layout.alignment: Qt.AlignVCenter
+                text: tile.icon
                 color: tile.active ? Theme.accent : Theme.placeholder
+                font.pixelSize: Theme.scaledSize(16)
             }
 
             ColumnLayout {
@@ -231,6 +233,7 @@ ClickAwayPopup {
 
         property string label: ""
         property string detail: ""
+        property string leadingLabel: ""
         property bool checked: false
         property bool toggleBusy: false
 
@@ -248,6 +251,15 @@ ClickAwayPopup {
             anchors.leftMargin: 10
             anchors.rightMargin: 8
             spacing: 8
+
+            IconText {
+                visible: toggleRow.leadingLabel.length > 0
+                Layout.preferredWidth: visible ? Theme.scaledSize(18) : 0
+                Layout.alignment: Qt.AlignVCenter
+                text: toggleRow.leadingLabel
+                color: toggleRow.checked ? Theme.accent : Theme.textMuted
+                font.pixelSize: Theme.fontBodySize
+            }
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -334,13 +346,24 @@ ClickAwayPopup {
                         ? Theme.danger : Theme.controlNormalBorder
                     border.width: Theme.controlBorderWidth
 
+                    IconText {
+                        id: messageIcon
+
+                        anchors.left: parent.left
+                        anchors.leftMargin: 9
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Icons.error
+                        color: Theme.danger
+                        font.pixelSize: Theme.fontBodySmallSize
+                    }
+
                     UiText {
                         id: messageText
 
-                        anchors.left: parent.left
+                        anchors.left: messageIcon.right
+                        anchors.leftMargin: 6
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 9
                         anchors.rightMargin: 9
                         text: root.controlCenterModel.message
                         color: root.controlCenterModel.messageIsError ? Theme.danger : Theme.text
@@ -365,6 +388,7 @@ ClickAwayPopup {
 
                         QuickTile {
                             label: "Wi-Fi"
+                            icon: Icons.wifi
                             active: root.controlCenterModel.wifiEnabled
                             detail: root.controlCenterModel.wifiEnabled
                                 ? (root.controlCenterModel.wifiSsid.length > 0
@@ -375,6 +399,7 @@ ClickAwayPopup {
 
                         QuickTile {
                             label: "Bluetooth"
+                            icon: Icons.bluetooth
                             active: root.controlCenterModel.bluetoothPowered
                             detail: root.controlCenterModel.bluetoothPowered
                                 ? root.connectedDeviceName() : "Off"
@@ -383,6 +408,7 @@ ClickAwayPopup {
 
                         QuickTile {
                             label: "Touchpad"
+                            icon: Icons.touchpad
                             active: root.controlCenterModel.touchpadEnabled
                             detail: root.controlCenterModel.touchpadEnabled ? "On" : "Off"
                             onActivated: root.controlCenterModel.toggleTouchpad()
@@ -390,6 +416,7 @@ ClickAwayPopup {
 
                         QuickTile {
                             label: "Do Not Disturb"
+                            icon: Icons.doNotDisturb
                             active: root.notificationModel.doNotDisturb
                             detail: root.notificationModel.initialLoading
                                 ? "Loading..." : (root.notificationModel.doNotDisturb ? "On" : "Off")
@@ -408,6 +435,14 @@ ClickAwayPopup {
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
 
+                            IconText {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.rightMargin: Theme.spacingSm
+                                text: Icons.volume
+                                color: Theme.accent
+                                font.pixelSize: Theme.fontBodySmallSize
+                            }
+
                             UiText {
                                 Layout.fillWidth: true
                                 text: "Output Volume"
@@ -424,6 +459,7 @@ ClickAwayPopup {
 
                             ShellButton {
                                 label: root.controlCenterModel.volumeMuted ? "Unmute" : "Mute"
+                                leadingLabel: root.controlCenterModel.volumeMuted ? Icons.volumeMuted : Icons.volume
                                 enabled: !root.controlCenterModel.busy
                                 onActivated: root.controlCenterModel.toggleVolumeMute()
                             }
@@ -452,6 +488,14 @@ ClickAwayPopup {
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
 
+                            IconText {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.rightMargin: Theme.spacingSm
+                                text: Icons.microphone
+                                color: Theme.accent
+                                font.pixelSize: Theme.fontBodySmallSize
+                            }
+
                             UiText {
                                 Layout.fillWidth: true
                                 text: "Microphone"
@@ -468,6 +512,7 @@ ClickAwayPopup {
 
                             ShellButton {
                                 label: root.controlCenterModel.micMuted ? "Unmute" : "Mute"
+                                leadingLabel: root.controlCenterModel.micMuted ? Icons.microphoneMuted : Icons.microphone
                                 enabled: !root.controlCenterModel.busy
                                 onActivated: root.controlCenterModel.toggleMicMute()
                             }
@@ -497,6 +542,14 @@ ClickAwayPopup {
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
                             visible: root.controlCenterModel.brightness >= 0
+
+                            IconText {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.rightMargin: Theme.spacingSm
+                                text: Icons.brightness
+                                color: Theme.accent
+                                font.pixelSize: Theme.fontBodySmallSize
+                            }
 
                             UiText {
                                 Layout.fillWidth: true
@@ -535,6 +588,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Notifications"
+                            leadingLabel: Icons.notifications
                             detail: root.notificationModel.history.length > 0
                                 ? root.notificationModel.history.length + " recent" : "History"
                             navigates: true
@@ -547,6 +601,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Network"
+                            leadingLabel: Icons.network
                             detail: root.controlCenterModel.wifiEnabled
                                 ? (root.controlCenterModel.wifiSsid.length > 0
                                     ? root.controlCenterModel.wifiSsid : "Disconnected")
@@ -558,6 +613,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Bluetooth"
+                            leadingLabel: Icons.bluetooth
                             detail: root.controlCenterModel.bluetoothPowered
                                 ? root.connectedDeviceName() : "Off"
                             navigates: true
@@ -567,6 +623,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Audio"
+                            leadingLabel: Icons.audio
                             detail: root.controlCenterModel.volumeMuted
                                 ? "Muted" : (root.controlCenterModel.sinkDescription.length > 0
                                     ? root.controlCenterModel.sinkDescription : root.controlCenterModel.volume + "%")
@@ -577,6 +634,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Display"
+                            leadingLabel: Icons.display
                             detail: "Resolution & monitors"
                             navigates: true
                             enabled: !root.controlCenterModel.busy
@@ -586,6 +644,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Session"
+                            leadingLabel: Icons.session
                             detail: root.controlCenterModel.username.length > 0
                                 ? root.controlCenterModel.username + "@" + root.controlCenterModel.hostname : ""
                             navigates: true
@@ -595,6 +654,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Quick Actions"
+                            leadingLabel: Icons.quickActions
                             navigates: true
                             onActivated: root.controlCenterModel.setPage("actions")
                         }
@@ -602,6 +662,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Keybinds"
+                            leadingLabel: Icons.keybinds
                             detail: root.controlCenterModel.keybinds.length > 0
                                 ? root.controlCenterModel.keybinds.length + " binds" : ""
                             navigates: true
@@ -618,6 +679,7 @@ ClickAwayPopup {
 
                     ToggleRow {
                         label: "Wi-Fi"
+                        leadingLabel: Icons.wifi
                         detail: root.controlCenterModel.wifiEnabled
                             ? (root.controlCenterModel.wifiSsid.length > 0
                                 ? "Connected to " + root.controlCenterModel.wifiSsid : "Not connected")
@@ -642,6 +704,13 @@ ClickAwayPopup {
                             anchors.leftMargin: 10
                             anchors.rightMargin: 6
                             spacing: 8
+
+                            IconText {
+                                Layout.alignment: Qt.AlignVCenter
+                                text: Icons.wifi
+                                color: Theme.accent
+                                font.pixelSize: Theme.fontBodySize
+                            }
 
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -689,6 +758,7 @@ ClickAwayPopup {
 
                         ShellButton {
                             label: "Rescan"
+                            leadingLabel: Icons.refresh
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.rescanWifi()
                         }
@@ -739,6 +809,13 @@ ClickAwayPopup {
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 6
                                     spacing: 8
+
+                                    IconText {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: Icons.wifi
+                                        color: networkDelegate.modelData.inUse ? Theme.accent : Theme.textMuted
+                                        font.pixelSize: Theme.fontBodySize
+                                    }
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
@@ -877,6 +954,7 @@ ClickAwayPopup {
 
                     ToggleRow {
                         label: "Bluetooth"
+                        leadingLabel: Icons.bluetooth
                         detail: !root.controlCenterModel.bluetoothPowered
                             ? "Disabled"
                             : root.controlCenterModel.bluetoothDiscovering
@@ -901,6 +979,7 @@ ClickAwayPopup {
 
                         ShellButton {
                             label: root.controlCenterModel.bluetoothDiscovering ? "Scanning" : "Scan"
+                            leadingLabel: root.controlCenterModel.bluetoothDiscovering ? Icons.refresh : Icons.bluetooth
                             enabled: root.controlCenterModel.bluetoothPowered
                                 && !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.startBluetoothScan()
@@ -948,6 +1027,13 @@ ClickAwayPopup {
                                 anchors.leftMargin: 10
                                 anchors.rightMargin: 6
                                 spacing: 8
+
+                                IconText {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: Icons.bluetooth
+                                    color: deviceDelegate.modelData.connected ? Theme.accent : Theme.textMuted
+                                    font.pixelSize: Theme.fontBodySize
+                                }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
@@ -1010,6 +1096,14 @@ ClickAwayPopup {
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
 
+                            IconText {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.rightMargin: Theme.spacingSm
+                                text: Icons.speaker
+                                color: Theme.accent
+                                font.pixelSize: Theme.fontBodySmallSize
+                            }
+
                             UiText {
                                 Layout.fillWidth: true
                                 text: root.controlCenterModel.sinkDescription.length > 0
@@ -1028,6 +1122,7 @@ ClickAwayPopup {
 
                             ShellButton {
                                 label: root.controlCenterModel.volumeMuted ? "Unmute" : "Mute"
+                                leadingLabel: root.controlCenterModel.volumeMuted ? Icons.volumeMuted : Icons.volume
                                 enabled: !root.controlCenterModel.busy
                                 onActivated: root.controlCenterModel.toggleVolumeMute()
                             }
@@ -1061,6 +1156,7 @@ ClickAwayPopup {
 
                                 Layout.fillWidth: true
                                 label: sinkRow.modelData.description
+                                leadingLabel: Icons.speaker
                                 detail: sinkRow.modelData.isDefault ? "Default" : ""
                                 active: sinkRow.modelData.isDefault
                                 enabled: !sinkRow.modelData.isDefault
@@ -1081,6 +1177,14 @@ ClickAwayPopup {
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
 
+                            IconText {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.rightMargin: Theme.spacingSm
+                                text: Icons.microphone
+                                color: Theme.accent
+                                font.pixelSize: Theme.fontBodySmallSize
+                            }
+
                             UiText {
                                 Layout.fillWidth: true
                                 text: root.controlCenterModel.sourceDescription.length > 0
@@ -1099,6 +1203,7 @@ ClickAwayPopup {
 
                             ShellButton {
                                 label: root.controlCenterModel.micMuted ? "Unmute" : "Mute"
+                                leadingLabel: root.controlCenterModel.micMuted ? Icons.microphoneMuted : Icons.microphone
                                 enabled: !root.controlCenterModel.busy
                                 onActivated: root.controlCenterModel.toggleMicMute()
                             }
@@ -1132,6 +1237,7 @@ ClickAwayPopup {
 
                                 Layout.fillWidth: true
                                 label: sourceRow.modelData.description
+                                leadingLabel: Icons.microphone
                                 detail: sourceRow.modelData.isDefault ? "Default" : ""
                                 active: sourceRow.modelData.isDefault
                                 enabled: !sourceRow.modelData.isDefault
@@ -1148,18 +1254,31 @@ ClickAwayPopup {
                     visible: root.controlCenterModel.page === "session"
                     spacing: Theme.spacingSm
 
-                    UiText {
+                    RowLayout {
                         Layout.fillWidth: true
                         visible: root.controlCenterModel.username.length > 0
-                        text: root.controlCenterModel.username + "@" + root.controlCenterModel.hostname
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.fontBodySmallSize
+                        spacing: Theme.spacingSm
+
+                        IconText {
+                            Layout.alignment: Qt.AlignVCenter
+                            text: Icons.user
+                            color: Theme.accent
+                            font.pixelSize: Theme.fontBodySmallSize
+                        }
+
+                        UiText {
+                            Layout.fillWidth: true
+                            text: root.controlCenterModel.username + "@" + root.controlCenterModel.hostname
+                            color: Theme.textMuted
+                            font.pixelSize: Theme.fontBodySmallSize
+                        }
                     }
 
                     ShellButton {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         label: "Lock Screen"
+                        leadingLabel: Icons.lock
                         primary: true
                         compact: false
                         enabled: !root.controlCenterModel.busy
@@ -1170,6 +1289,7 @@ ClickAwayPopup {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         label: "Sleep"
+                        leadingLabel: Icons.sleep
                         compact: false
                         enabled: !root.controlCenterModel.busy
                         onActivated: root.runSession("suspend")
@@ -1179,6 +1299,7 @@ ClickAwayPopup {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         label: root.sessionLabel("logout", "Log Out", "Confirm Log Out")
+                        leadingLabel: Icons.logout
                         danger: true
                         compact: false
                         enabled: !root.controlCenterModel.busy
@@ -1189,6 +1310,7 @@ ClickAwayPopup {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         label: root.sessionLabel("reboot", "Reboot", "Confirm Reboot")
+                        leadingLabel: Icons.reboot
                         danger: true
                         compact: false
                         enabled: !root.controlCenterModel.busy
@@ -1199,6 +1321,7 @@ ClickAwayPopup {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         label: root.sessionLabel("shutdown", "Shut Down", "Confirm Shut Down")
+                        leadingLabel: Icons.shutdown
                         danger: true
                         compact: false
                         enabled: !root.controlCenterModel.busy
@@ -1229,6 +1352,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Reload i3"
+                            leadingLabel: Icons.refresh
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.runQuickAction("reload-i3")
@@ -1237,6 +1361,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Restart Polybar"
+                            leadingLabel: Icons.restart
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.runQuickAction("restart-polybar")
@@ -1245,6 +1370,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Restart Picom"
+                            leadingLabel: Icons.restart
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.runQuickAction("restart-picom")
@@ -1253,6 +1379,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Restart Quickshell"
+                            leadingLabel: Icons.restart
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.runQuickAction("restart-quickshell")
@@ -1268,6 +1395,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Next Wallpaper"
+                            leadingLabel: Icons.next
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.runQuickAction("next-wallpaper")
@@ -1276,6 +1404,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Reload Wallpaper"
+                            leadingLabel: Icons.refresh
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.controlCenterModel.runQuickAction("reload-wallpaper")
@@ -1284,6 +1413,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Wallpaper Picker"
+                            leadingLabel: Icons.wallpaper
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.launchPicker("wallpaper-picker")
@@ -1292,6 +1422,7 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Polybar Style Picker"
+                            leadingLabel: Icons.palette
                             navigates: true
                             enabled: !root.controlCenterModel.busy
                             onActivated: root.launchPicker("polybar-style")
@@ -1321,6 +1452,7 @@ ClickAwayPopup {
                                 Layout.fillWidth: true
                                 implicitHeight: root.compactRowHeight
                                 label: keybindRow.modelData.description
+                                leadingLabel: Icons.keyboard
                                 detail: keybindRow.modelData.key
                             }
                         }

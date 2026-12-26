@@ -8,7 +8,7 @@ Rectangle {
     property url leadingIcon: ""
     property real leadingIconSize: Theme.fontBodySmallSize
     property string leadingLabel: ""
-    property real labelSpacing: 0
+    property real labelSpacing: Theme.spacingSm
     property string accessibleDescription: ""
     property bool danger: false
     property bool primary: false
@@ -68,7 +68,9 @@ Rectangle {
             visible: root.leadingIcon.toString().length === 0 && root.leadingLabel.length > 0
             text: root.leadingLabel
             color: buttonLabel.color
-            font: buttonLabel.font
+            font.family: Theme.iconFontFamily
+            font.pixelSize: root.compact ? Theme.fontBodySmallSize : Theme.fontBodySize
+            verticalAlignment: Text.AlignVCenter
         }
 
         Text {

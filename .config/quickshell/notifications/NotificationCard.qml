@@ -105,11 +105,10 @@ Rectangle {
 
             Text {
                 anchors.centerIn: parent
-                text: "x"
+                text: Icons.close
                 color: closeMouse.containsMouse ? Theme.controlHoverText : Theme.menuMutedText
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.panelFontSize
-                font.bold: true
+                font.family: Theme.iconFontFamily
+                font.pixelSize: Theme.fontBodySmallSize
             }
 
             MouseArea {

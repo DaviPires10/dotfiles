@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import qs.core
 
 Rectangle {
@@ -6,6 +7,7 @@ Rectangle {
 
     required property string label
     property string detail: ""
+    property string leadingLabel: ""
     property bool active: false
     property bool navigates: false
 
@@ -16,26 +18,41 @@ Rectangle {
     color: root.active ? Theme.menuSelectedBackground
         : rowMouse.containsMouse ? Theme.menuHoverBackground : Theme.transparent
 
-    UiText {
-        anchors.left: parent.left
+    RowLayout {
+        anchors.fill: parent
         anchors.leftMargin: Theme.controlPaddingX
-        anchors.right: rowDetail.left
-        anchors.rightMargin: Theme.spacingLg
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.label
-        color: root.active ? Theme.menuSelectedText
-            : rowMouse.containsMouse ? Theme.menuHoverText : Theme.menuText
-        elide: Text.ElideRight
-    }
-
-    UiText {
-        id: rowDetail
-
-        anchors.right: parent.right
         anchors.rightMargin: Theme.controlPaddingX
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.detail.length > 0 ? root.detail : root.navigates ? ">" : ""
-        color: root.active ? Theme.menuSelectedText : rowMouse.containsMouse ? Theme.menuHoverText : Theme.menuMutedText
+        spacing: Theme.spacingLg
+
+        IconText {
+            visible: root.leadingLabel.length > 0
+            Layout.preferredWidth: visible ? Theme.scaledSize(18) : 0
+            Layout.alignment: Qt.AlignVCenter
+            text: root.leadingLabel
+            color: root.active ? Theme.menuSelectedText
+                : rowMouse.containsMouse ? Theme.menuHoverText : Theme.menuActionText
+            font.pixelSize: Theme.fontBodySmallSize
+        }
+
+        UiText {
+            Layout.fillWidth: true
+            text: root.label
+            color: root.active ? Theme.menuSelectedText
+                : rowMouse.containsMouse ? Theme.menuHoverText : Theme.menuText
+            elide: Text.ElideRight
+        }
+
+        UiText {
+            id: rowDetail
+
+            Layout.alignment: Qt.AlignVCenter
+            text: root.detail.length > 0
+                ? root.detail : root.navigates ? Icons.chevronRight : ""
+            font.family: root.detail.length === 0 && root.navigates
+                ? Theme.iconFontFamily : Theme.fontFamily
+            color: root.active ? Theme.menuSelectedText
+                : rowMouse.containsMouse ? Theme.menuHoverText : Theme.menuMutedText
+        }
     }
 
     MouseArea {
