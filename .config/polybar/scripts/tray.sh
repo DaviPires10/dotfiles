@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
 
-CLASS="stalonetray"
 ICON_SHOWN=""
 ICON_HIDDEN=""
 
 prev=""
 render() {
-    local out
-    if i3-msg -t get_tree | jq -e --arg CLASS "$CLASS" '
-        recurse(.nodes[]?, .floating_nodes[]?)
-        | select(.type == "workspace" and .name != "__i3_scratch")
-        | recurse(.nodes[]?, .floating_nodes[]?)
-        | select(.window_properties?.class == $CLASS)
-    ' > /dev/null; then
+    local state out
+    state=$(quickshell ipc call tray visible 2>/dev/null || true)
+    if [[ "$state" == "true" ]]; then
         out="$ICON_SHOWN"
     else
         out="$ICON_HIDDEN"
@@ -24,6 +19,6 @@ render() {
 
 render
 
-while IFS= read -r _; do
+while sleep 0.5; do
     render
-done < <(i3-msg -t subscribe '[ "window" ]')
+done

@@ -1,9 +1,12 @@
+//@ pragma UseQApplication
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.core
 import qs.controlcenter
 import qs.notifications
+import qs.tray
 
 pragma ComponentBehavior: Bound
 
@@ -54,6 +57,12 @@ ShellRoot {
 
         targetWindow: anchorWindow
         notificationModel: notificationModel
+    }
+
+    TrayPanel {
+        id: trayPanel
+
+        targetWindow: anchorWindow
     }
 
     Connections {
@@ -128,6 +137,26 @@ ShellRoot {
 
         function dnd(): bool {
             return notificationModel.doNotDisturb;
+        }
+    }
+
+    IpcHandler {
+        target: "tray"
+
+        function toggle(): void {
+            trayPanel.shown = !trayPanel.shown;
+        }
+
+        function show(): void {
+            trayPanel.shown = true;
+        }
+
+        function hide(): void {
+            trayPanel.shown = false;
+        }
+
+        function visible(): bool {
+            return trayPanel.shown;
         }
     }
 }

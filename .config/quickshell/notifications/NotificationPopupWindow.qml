@@ -37,6 +37,7 @@ PopupWindow {
         id: viewport
         objectName: "notificationViewport"
         anchors.fill: parent
+        anchors.rightMargin: Theme.scaledSize(10)
         contentWidth: width
         contentHeight: notificationsColumn.implicitHeight
         clip: true

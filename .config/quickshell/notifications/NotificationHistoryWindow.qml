@@ -85,6 +85,7 @@ ClickAwayPopup {
                     id: historyFlick
 
                     anchors.fill: parent
+                    anchors.rightMargin: Theme.scaledSize(10)
                     contentWidth: width
                     contentHeight: historyColumn.implicitHeight
                     clip: true

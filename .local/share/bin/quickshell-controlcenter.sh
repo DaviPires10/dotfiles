@@ -592,8 +592,10 @@ cmd_watch_popup() {
     command -v python3 >/dev/null 2>&1 || return 0
     exec python3 - "$target" "$method" "$px" "$py" "$pw" "$ph" <<'PY'
 import os
+import queue
 import subprocess
 import sys
+import threading
 
 from Xlib import X, XK, display
 from Xlib.ext import record
@@ -604,6 +606,38 @@ px, py, pw, ph = (int(value) for value in sys.argv[3:7])
 helper = os.path.expanduser("~/.local/share/bin/quickshell-controlcenter.sh")
 local = display.Display()
 escape = local.keysym_to_keycode(XK.string_to_keysym("Escape"))
+actions = queue.Queue()
+
+
+def run_helper(*args):
+    subprocess.run(
+        ["bash", helper, *args],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+# Never run subprocesses or X requests inside the RECORD callback; Xlib's
+# record event loop spins if it is re-entered while processing an event.
+def worker():
+    while True:
+        kind, payload = actions.get()
+        if kind == "escape":
+            subprocess.run(
+                ["quickshell", "ipc", "call", target, method],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            os._exit(0)
+        if kind == "click":
+            x, y = payload
+            if pw > 0 and ph > 0 and px <= x < px + pw and py <= y < py + ph:
+                run_helper("focus-popup")
+
+
+threading.Thread(target=worker, daemon=True).start()
 context = local.record_create_context(
     0,
     [record.AllClients],
@@ -621,15 +655,6 @@ context = local.record_create_context(
 )
 
 
-def run_helper(*args):
-    subprocess.run(
-        ["bash", helper, *args],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-
-
 def on_event(reply):
     if reply.category != record.FromServer or reply.client_swapped:
         return
@@ -638,22 +663,9 @@ def on_event(reply):
         event, data = rq.EventField(None).parse_binary_value(
             data, local.display, None, None)
         if event.type == X.KeyPress and event.detail == escape:
-            local.record_disable_context(context)
-            run_helper("restore-focus")
-            subprocess.run(
-                ["quickshell", "ipc", "call", target, method],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            sys.exit(0)
-        if (event.type == X.ButtonPress and event.detail == 1
-                and pw > 0 and ph > 0):
-            pointer = local.screen().root.query_pointer()
-            inside = (px <= pointer.root_x < px + pw
-                      and py <= pointer.root_y < py + ph)
-            if inside:
-                run_helper("focus-popup")
+            actions.put(("escape", None))
+        elif event.type == X.ButtonPress and event.detail == 1:
+            actions.put(("click", (event.root_x, event.root_y)))
 
 
 local.record_enable_context(context, on_event)
