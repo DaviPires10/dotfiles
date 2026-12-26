@@ -15,7 +15,7 @@ enableWallDcol=1                # 0: theme colors, 1: auto, 2: force dark, 3: fo
 wallFramerate=60
 wallTransDuration=0.4
 wallAddCustomPath=("${HOME}/Pictures/Wallpapers")
-wallbashCustomCurve=""          # 9 lines of "<brightness> <saturation>" joined by \n
+dcolCurve=""          # 9 lines of "<brightness> <saturation>" joined by \n
 rofiStyle="4"
 rofiScale=11
 
@@ -64,7 +64,7 @@ case "${enableWallDcol}" in
     *) enableWallDcol=0 ;;
 esac
 
-export wallbashTpls=(
+export dcolTpls=(
     "${confDir}/polybar/polybar.dcol"
     "${confDir}/rofi/rofi.dcol"
 )

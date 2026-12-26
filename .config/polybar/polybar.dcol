@@ -1,9 +1,9 @@
 $HOME/.config/polybar/colors.ini
 [colors]
-mod-background	= #B0<wallbash_txt4>
+mod-background	= #B0<dcol_txt4>
 background	= #33000000
-foreground	= #<wallbash_txt2>
-color1		= #<wallbash_1xa4>
-color2		= #<wallbash_2xa5>
-color3		= #<wallbash_3xa6>
-color4		= #<wallbash_4xa4>
+foreground	= #<dcol_txt2>
+color1		= #<dcol_1xa4>
+color2		= #<dcol_2xa5>
+color3		= #<dcol_3xa6>
+color4		= #<dcol_4xa4>
