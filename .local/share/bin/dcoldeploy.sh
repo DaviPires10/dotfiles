@@ -15,7 +15,7 @@ fi
 dcolOut="${dcolDir}/$(set_hash "${imgFile}").dcol"
 
 if [[ ! -f "${dcolOut}" ]]; then
-    "${scrDir}/swwwallcache.sh" -w "${imgFile}" &>/dev/null
+    "${scrDir}/wallcache.sh" -w "${imgFile}" &>/dev/null
 fi
 
 set -a

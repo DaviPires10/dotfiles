@@ -47,7 +47,7 @@ inputbar {
     enabled:                     true;
     spacing:                     0px;
     padding:                     100px 40px;
-    background-image:            url("~/.cache/hyde/wall.blur", width);
+    background-image:            url("~/.cache/dcol/wall.blur", width);
     text-color:                  @main-bg;
     children:                    [ "textbox-prompt-colon", "dummy","prompt"];
 }

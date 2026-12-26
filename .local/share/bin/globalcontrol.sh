@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 
-#// hyde envs
+#// script envs
 export confDir="${XDG_CONFIG_HOME:-$HOME/.config}"
-export cacheDir="$HOME/.cache/hyde"
+export cacheDir="$HOME/.cache/dcol"
 export thmbDir="${cacheDir}/thumbs"
 export dcolDir="${cacheDir}/dcols"
 export hashMech="sha1sum"
 
-# HyDE cache directories may not exist yet on a fresh checkout.
+# Cache directories may not exist yet on a fresh checkout.
 mkdir -p "${cacheDir}" "${thmbDir}" "${dcolDir}"
 
-#// hyde options (edit here; no separate hyde.conf)
+#// script options (edit here)
 enableWallDcol=1                # 0: theme colors, 1: auto, 2: force dark, 3: force light
 wallFramerate=60
 wallTransDuration=0.4

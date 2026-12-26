@@ -79,7 +79,7 @@ fi
 
 printf 'dcol %s profile :: %s :: Colors %s :: Fuzzy %s :: "%s"\n' \
     "${colorProfile}" "${sortMode}" "${colorCount}" "${fuzzPct}" "${outFile}"
-cacheDir="${cacheDir:-$HOME/.cache/hyde}"
+cacheDir="${cacheDir:-$HOME/.cache/dcol}"
 mkdir -p "${cacheDir}/${cacheThm:-}"
 mkdir -p "$(dirname "${outFile}")"
 : > "${outFile}"
