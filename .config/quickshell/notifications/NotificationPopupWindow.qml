@@ -67,4 +67,12 @@ PopupWindow {
             }
         }
     }
+
+    PanelScrollBar {
+        flickable: viewport
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.scaledSize(2)
+    }
 }

@@ -10,17 +10,20 @@ ClickAwayPopup {
 
     required property var notificationModel
 
-    readonly property int historyWidth: 600
-    readonly property int historyHeight: Math.min(600,
-        root.targetScreen ? Math.max(240, root.targetScreen.height - Theme.panelHeight - 24) : 600)
+    readonly property int historyWidth: Theme.controlCenterWidth
+    readonly property int historyHeight: root.targetScreen
+        ? Math.max(240, root.targetScreen.height - Theme.panelHeight - 4) : 600
 
     visible: root.targetWindow !== null && root.targetScreen !== null
         && root.notificationModel.historyVisible
+    escapeTarget: "notifications"
+    escapeMethod: "closeHistory"
     popupWidth: historyWidth
     popupHeight: historyHeight
-    popupX: root.targetScreen ? Math.round((root.targetScreen.width - historyWidth) / 2) : 0
-    popupY: root.targetScreen
-        ? Math.max(Theme.panelHeight + 8, Math.round((root.targetScreen.height - historyHeight) / 2)) : 0
+    popupX: root.targetScreen
+        ? Math.max(0, root.targetScreen.width - historyWidth - Theme.controlCenterX)
+        : Theme.controlCenterX
+    popupY: Theme.panelHeight + 2
     onDismissed: root.notificationModel.closeHistory()
 
     onVisibleChanged: {
@@ -32,6 +35,7 @@ ClickAwayPopup {
 
         anchors.fill: parent
         margin: Theme.spacingLg
+        radius: Theme.notificationRadius
         focus: true
 
         Keys.onPressed: event => {
@@ -47,11 +51,9 @@ ClickAwayPopup {
 
             LargeSurfaceHeader {
                 Layout.fillWidth: true
-                eyebrow: "Recent desktop activity"
+                eyebrow: "Recent activity"
                 title: "Notifications"
                 subtitle: root.notificationModel.history.length + " saved / newest first"
-                status: root.notificationModel.history.length > 0 ? "history" : "empty"
-                statusColor: root.notificationModel.history.length > 0 ? Theme.accent : Theme.menuMutedText
 
                 ShellButton {
                     label: "Clear"
@@ -75,32 +77,37 @@ ClickAwayPopup {
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            Flickable {
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentWidth: width
-                contentHeight: historyColumn.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                flickableDirection: Flickable.VerticalFlick
 
-                ColumnLayout {
-                    id: historyColumn
+                Flickable {
+                    id: historyFlick
 
-                    width: parent.width
-                    spacing: Theme.spacingLg
+                    anchors.fill: parent
+                    contentWidth: width
+                    contentHeight: historyColumn.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
 
-                    Repeater {
-                        model: root.notificationModel.history
+                    ColumnLayout {
+                        id: historyColumn
 
-                        delegate: Rectangle {
+                        width: parent.width
+                        spacing: Theme.spacingLg
+
+                        Repeater {
+                            model: root.notificationModel.history
+
+                            delegate: Rectangle {
                             id: historyEntry
 
                             required property var modelData
 
                             Layout.fillWidth: true
                             Layout.preferredHeight: Math.max(82, historyContent.implicitHeight + 26)
-                            radius: Theme.popupRadius
+                            radius: Theme.notificationCardRadius
                             color: historyEntry.modelData.urgencyName === "critical" ? Theme.dangerSurface : Theme.surface
                             border.color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.popupBorder
                             border.width: Theme.controlBorderWidth
@@ -183,6 +190,15 @@ ClickAwayPopup {
                         }
                     }
                 }
+            }
+
+            PanelScrollBar {
+                flickable: historyFlick
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.scaledSize(2)
+            }
             }
         }
     }

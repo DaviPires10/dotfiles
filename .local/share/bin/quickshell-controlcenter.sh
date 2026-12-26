@@ -514,6 +514,10 @@ cmd_action() {
         launch_detached "$scr_dir/polybarstyles.sh"
         ok "Opening polybar style picker"
         ;;
+    display-properties)
+        launch_detached x11-display-properties
+        ok "Opening display options"
+        ;;
     *)
         fail "unknown action: $action"
         ;;
@@ -582,6 +586,81 @@ cmd_restore_focus() {
     ok "Focus restored"
 }
 
+cmd_watch_popup() {
+    local target="${1:-controlcenter}" method="${2:-close}"
+    local px="${3:-0}" py="${4:-0}" pw="${5:-0}" ph="${6:-0}"
+    command -v python3 >/dev/null 2>&1 || return 0
+    exec python3 - "$target" "$method" "$px" "$py" "$pw" "$ph" <<'PY'
+import os
+import subprocess
+import sys
+
+from Xlib import X, XK, display
+from Xlib.ext import record
+from Xlib.protocol import rq
+
+target, method = sys.argv[1], sys.argv[2]
+px, py, pw, ph = (int(value) for value in sys.argv[3:7])
+helper = os.path.expanduser("~/.local/share/bin/quickshell-controlcenter.sh")
+local = display.Display()
+escape = local.keysym_to_keycode(XK.string_to_keysym("Escape"))
+context = local.record_create_context(
+    0,
+    [record.AllClients],
+    [{
+        "core_requests": (0, 0),
+        "core_replies": (0, 0),
+        "ext_requests": (0, 0, 0, 0),
+        "ext_replies": (0, 0, 0, 0),
+        "delivered_events": (0, 0),
+        "device_events": (X.KeyPress, X.ButtonPress),
+        "errors": (0, 0),
+        "client_started": False,
+        "client_died": False,
+    }],
+)
+
+
+def run_helper(*args):
+    subprocess.run(
+        ["bash", helper, *args],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def on_event(reply):
+    if reply.category != record.FromServer or reply.client_swapped:
+        return
+    data = reply.data
+    while data:
+        event, data = rq.EventField(None).parse_binary_value(
+            data, local.display, None, None)
+        if event.type == X.KeyPress and event.detail == escape:
+            local.record_disable_context(context)
+            run_helper("restore-focus")
+            subprocess.run(
+                ["quickshell", "ipc", "call", target, method],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            sys.exit(0)
+        if (event.type == X.ButtonPress and event.detail == 1
+                and pw > 0 and ph > 0):
+            pointer = local.screen().root.query_pointer()
+            inside = (px <= pointer.root_x < px + pw
+                      and py <= pointer.root_y < py + ph)
+            if inside:
+                run_helper("focus-popup")
+
+
+local.record_enable_context(context, on_event)
+local.record_free_context(context)
+PY
+}
+
 usage() {
     cat >&2 <<'EOF'
 usage: quickshell-controlcenter.sh <command> [args]
@@ -594,6 +673,7 @@ usage: quickshell-controlcenter.sh <command> [args]
   session lock|logout|suspend|reboot|shutdown
   action reload-i3|restart-polybar|reload-wallpaper|next-wallpaper|wallpaper-picker|polybar-style
   focus-popup | restore-focus
+  watch-popup <ipc-target> <ipc-method> [x y width height]
 EOF
 }
 
@@ -623,5 +703,6 @@ session) cmd_session "${1:-}" ;;
 action) cmd_action "${1:-}" ;;
 focus-popup) cmd_focus_popup ;;
 restore-focus) cmd_restore_focus ;;
+watch-popup) cmd_watch_popup "${1:-}" "${2:-}" "${3:-0}" "${4:-0}" "${5:-0}" "${6:-0}" ;;
 *) usage; exit 1 ;;
 esac

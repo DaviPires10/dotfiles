@@ -12,19 +12,21 @@ ClickAwayPopup {
 
     readonly property int compactRowHeight: Math.max(28, Theme.fontBodySize + 12)
     readonly property int maximumHeight: root.targetScreen
-        ? Math.max(240, root.targetScreen.height - Theme.panelHeight - 12) : 240
+        ? Math.max(240, root.targetScreen.height - Theme.panelHeight - 4) : 240
 
     property string passwordSsid: ""
     property string passwordText: ""
     property string armedAction: ""
 
     visible: root.controlCenterModel.visible
+    escapeTarget: "controlcenter"
+    escapeMethod: "close"
     popupWidth: Theme.controlCenterWidth
     popupX: root.targetScreen
         ? Math.max(0, root.targetScreen.width - Theme.controlCenterWidth - Theme.controlCenterX)
         : Theme.controlCenterX
     popupY: Theme.panelHeight + 2
-    popupHeight: Math.min(controlCard.implicitHeight, maximumHeight)
+    popupHeight: root.maximumHeight
     onDismissed: root.controlCenterModel.close()
 
     onVisibleChanged: {
@@ -570,6 +572,15 @@ ClickAwayPopup {
                                     ? root.controlCenterModel.sinkDescription : root.controlCenterModel.volume + "%")
                             navigates: true
                             onActivated: root.controlCenterModel.setPage("audio")
+                        }
+
+                        MenuRow {
+                            Layout.fillWidth: true
+                            label: "Display"
+                            detail: "Resolution & monitors"
+                            navigates: true
+                            enabled: !root.controlCenterModel.busy
+                            onActivated: root.launchPicker("display-properties")
                         }
 
                         MenuRow {

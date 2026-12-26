@@ -3,9 +3,9 @@ import Quickshell
 import Quickshell.Io
 import qs.core
 
-// Full-screen click-away surface anchored to the shell window. On X11 the
-// Quickshell popup maps as an override-redirect normal window, so absolute
-// coordinates anchored at 0,0 match the screen rectangle.
+// Floating popup panel anchored to the shell's 1x1 top-left anchor window.
+// The window is sized to the panel itself so everything outside remains
+// clickable and keyboard input stays with the active window.
 PopupWindow {
     id: root
 
@@ -17,31 +17,39 @@ PopupWindow {
     property int popupY: Theme.panelHeight
     property int popupWidth: 320
     property int popupHeight: 320
+    property bool dismissOnOutsideClick: false
+    property string escapeTarget: ""
+    property string escapeMethod: "close"
 
     readonly property var targetScreen: Quickshell.screens.length > 0
         ? Quickshell.screens[0] : null
+    readonly property int screenWidth: root.targetScreen ? root.targetScreen.width : root.popupWidth
+    readonly property int screenHeight: root.targetScreen ? root.targetScreen.height : root.popupHeight
+    readonly property int panelWidth: Math.min(root.popupWidth, root.screenWidth)
+    readonly property int panelHeight: Math.min(root.popupHeight, root.screenHeight)
+    readonly property int panelX: Math.max(0, Math.min(root.popupX, root.screenWidth - root.panelWidth))
+    readonly property int panelY: Math.max(0, Math.min(root.popupY, root.screenHeight - root.panelHeight))
 
     signal dismissed
 
     color: Theme.transparent
-    grabFocus: true
-    implicitWidth: root.targetScreen ? root.targetScreen.width : 1280
-    implicitHeight: root.targetScreen ? root.targetScreen.height : 720
+    grabFocus: false
+    implicitWidth: root.panelWidth
+    implicitHeight: root.panelHeight
 
     anchor {
         window: root.targetWindow
-        rect.x: 0
-        rect.y: 0
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        onClicked: root.dismissed()
+        rect.x: root.panelX
+        rect.y: root.panelY
     }
 
     Process {
-        id: focusProcess
-        command: Commands.helperCommand(["focus-popup"])
+        id: popupWatch
+        command: Commands.helperCommand([
+            "watch-popup", root.escapeTarget, root.escapeMethod,
+            String(root.panelX), String(root.panelY),
+            String(root.panelWidth), String(root.panelHeight)
+        ])
         running: false
     }
 
@@ -52,27 +60,21 @@ PopupWindow {
     }
 
     onVisibleChanged: {
-        if (visible) Qt.callLater(function() { focusProcess.running = true; });
-        else Qt.callLater(function() { restoreProcess.running = true; });
+        if (visible && root.escapeTarget.length > 0) {
+            Qt.callLater(function() {
+                if (root.visible) popupWatch.running = true;
+            });
+        } else {
+            popupWatch.running = false;
+            if (!visible) Qt.callLater(function() {
+                if (!root.visible) restoreProcess.running = true;
+            });
+        }
     }
 
     Item {
-        id: cardHost
+        id: popupHost
 
-        x: Math.max(0, Math.min(root.popupX, root.width - root.popupWidth))
-        y: Math.max(0, Math.min(root.popupY, root.height - root.popupHeight))
-        width: Math.min(root.popupWidth, root.width)
-        height: Math.min(root.popupHeight, root.height)
-        z: 1
-
-        Item {
-            id: popupHost
-
-            anchors.fill: parent
-
-            MouseArea {
-                anchors.fill: parent
-            }
-        }
+        anchors.fill: parent
     }
 }
