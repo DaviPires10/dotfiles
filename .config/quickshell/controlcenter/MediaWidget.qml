@@ -18,33 +18,13 @@ ColumnLayout {
     readonly property real trackLength: root.hasPlayer && root.player.lengthSupported
         ? Math.max(0, Number(root.player.length) || 0) : 0
     property real progressTick: 0
-    property bool optimisticPlaying: false
-    property bool optimisticActive: false
     readonly property real trackPosition: {
         root.progressTick;
         return root.hasPlayer ? Math.max(0, Number(root.player.position) || 0) : 0;
     }
-    readonly property bool playing: root.optimisticActive ? root.optimisticPlaying
-        : (root.hasPlayer && root.player.isPlaying === true)
+    readonly property bool playing: root.hasPlayer && root.player.isPlaying === true
     readonly property real progress: root.trackLength > 0
         ? Math.max(0, Math.min(1, root.trackPosition / root.trackLength)) : 0
-
-    onPlayerChanged: root.clearOptimistic()
-    onHasPlayerChanged: if (!root.hasPlayer) root.clearOptimistic()
-
-    function clearOptimistic() {
-        root.optimisticActive = false;
-        optimisticTimer.stop();
-    }
-
-    function togglePlayback() {
-        if (!root.hasPlayer || root.player.canTogglePlaying !== true) return;
-        const next = !root.playing;
-        root.optimisticPlaying = next;
-        root.optimisticActive = true;
-        optimisticTimer.restart();
-        root.player.togglePlaying();
-    }
 
     function formatTime(seconds) {
         const value = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -140,7 +120,7 @@ ColumnLayout {
                     accessibleDescription: root.playing ? "Pause" : "Play"
                     primary: true
                     enabled: root.hasPlayer && root.player.canTogglePlaying === true
-                    onActivated: root.togglePlayback()
+                    onActivated: root.player.togglePlaying()
                 }
 
                 ShellButton {
@@ -225,24 +205,6 @@ ColumnLayout {
             color: Theme.textMuted
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCaptionSize
-        }
-    }
-
-    Timer {
-        id: optimisticTimer
-
-        interval: 2500
-        repeat: false
-        onTriggered: root.clearOptimistic()
-    }
-
-    Connections {
-        target: root.player
-
-        function onIsPlayingChanged() {
-            if (!root.optimisticActive || !root.hasPlayer) return;
-            if ((root.player.isPlaying === true) === root.optimisticPlaying)
-                root.clearOptimistic();
         }
     }
 
