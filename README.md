@@ -39,12 +39,6 @@ sudo pacman -S --needed base-devel git \
   yazi fastfetch gitui glow thunar htop zed zen-browser-bin
 ```
 
-From the AUR, using `yay`:
-
-```bash
-yay -S --needed omikuji-bin
-```
-
 Additional packages and notes:
 
 - `zen-browser-bin` and `oh-my-zsh-git` are available from the CachyOS repositories; on vanilla Arch they are AUR packages.
@@ -52,7 +46,7 @@ Additional packages and notes:
 - `oh-my-zsh-git` installs to `/usr/share/oh-my-zsh`, which `.zshrc` expects.
 - `swww` is only used by the Wayland branch of `wallpaper.sh`; the X11 branch uses `xwallpaper`.
 - `gvfs` is needed for the remote mounts defined in `.config/yazi/vfs.toml`.
-- Keybinds reference `xcolor`, `coomer`, and `omikuji`; remove or change those binds if the tools are not installed.
+- Keybinds reference `xcolor` and `coomer`; remove or change those binds if the tools are not installed.
 - The `DJ-FOX-C` cursor theme is set in `.xprofile` and is not packaged here.
 
 ## Exclusions

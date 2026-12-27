@@ -60,7 +60,7 @@ def icon($class; $title):
   elif   ($c|test("[Mm]ate-display-properties")) then "󰹑 "
   elif   ($c|test("vlc"; "i")) then "󰕼 "
   elif   ($c|test("[Ss]team"; "i")) then "󰓓 "
-  elif   ($c|test("gamehub|omikuji"; "i")) then "󰊴 "
+  elif   ($c|test("gamehub"; "i")) then "󰊴 "
   elif   ($c|test("mcpelauncher-client"; "i")) then "󰍳 "
   else " "
   end;
