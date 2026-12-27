@@ -6,7 +6,7 @@ Text {
     required property string label
 
     Layout.fillWidth: true
-    text: label.toUpperCase()
+    text: label
     color: Theme.menuMutedText
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontBodySmallSize

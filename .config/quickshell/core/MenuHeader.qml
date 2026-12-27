@@ -34,7 +34,7 @@ RowLayout {
 
     UiText {
         Layout.fillWidth: true
-        text: root.title
+        text: root.title.toUpperCase()
         color: Theme.menuText
         font.letterSpacing: root.titleLetterSpacing
         elide: Text.ElideRight
