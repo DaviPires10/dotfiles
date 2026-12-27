@@ -210,6 +210,14 @@ Scope {
         return String(notification.appName || "") === "Now Playing";
     }
 
+    function shouldSkipHistory(notification) {
+        if (!notification) return false;
+        const hints = notification.hints || {};
+        if (hints["x-quickshell-skip-history"] !== undefined) return true;
+        if (root.isMediaNotification(notification)) return true;
+        return String(notification.appName || "") === "Wallpaper";
+    }
+
     function snapshot(notification, key) {
         const actions = (notification.actions || []).map(action => ({
             "identifier": action.identifier,
@@ -230,7 +238,7 @@ Scope {
             "hasDefaultAction": actions.some(action => action.identifier === "default"),
             "hasInlineReply": notification.hasInlineReply === true,
             "inlineReplyPlaceholder": notification.inlineReplyPlaceholder || "Reply...",
-            "skipHistory": root.isMediaNotification(notification),
+            "skipHistory": root.shouldSkipHistory(notification),
             // A critical notification that asks for a decision stays up until
             // the user answers or dismisses it.
             "timeoutMs": critical && actions.length > 0 ? 0
