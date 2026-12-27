@@ -561,8 +561,8 @@ ClickAwayPopup {
                     GridLayout {
                         Layout.fillWidth: true
                         columns: 2
-                        columnSpacing: Theme.spacingLg
-                        rowSpacing: Theme.spacingLg
+                        columnSpacing: Theme.spacingSm
+                        rowSpacing: Theme.spacingSm
 
                         QuickTile {
                             label: "Wi-Fi"
