@@ -11,6 +11,8 @@ Rectangle {
     signal dismiss
     signal expired
     signal actionInvoked(string identifier)
+    signal replySubmitted(string text)
+    signal replyFocusRequested
 
     Layout.fillWidth: true
     Layout.preferredHeight: Math.max(Theme.scaledSize(82), content.implicitHeight + Theme.scaledSize(28))
@@ -23,7 +25,7 @@ Rectangle {
 
     Timer {
         interval: Math.max(1, root.item.timeoutMs)
-        running: root.item.timeoutMs > 0
+        running: root.item.timeoutMs > 0 && !replyRow.active
         repeat: false
         onTriggered: root.expired()
     }
@@ -85,6 +87,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: root.item.body || ""
+                textFormat: Text.StyledText
                 color: Theme.menuText
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.smallFontSize
@@ -98,6 +101,15 @@ Rectangle {
                 actions: root.item.actions || []
                 critical: root.item.urgency === NotificationUrgency.Critical
                 onInvoked: identifier => root.actionInvoked(identifier)
+            }
+
+            InlineReplyRow {
+                id: replyRow
+
+                visible: root.item.hasInlineReply === true
+                placeholder: root.item.inlineReplyPlaceholder || "Reply..."
+                onSubmitted: text => root.replySubmitted(text)
+                onFocusRequested: root.replyFocusRequested()
             }
         }
 

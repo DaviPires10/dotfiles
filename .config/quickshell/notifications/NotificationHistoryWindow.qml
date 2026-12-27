@@ -10,6 +10,8 @@ ClickAwayPopup {
 
     required property var notificationModel
 
+    property string expandedGroupKey: ""
+
     readonly property int historyWidth: Theme.controlCenterWidth
     readonly property int historyHeight: root.targetScreen
         ? Math.max(240, root.targetScreen.height - Theme.panelHeight - 4) : 600
@@ -26,8 +28,17 @@ ClickAwayPopup {
     popupY: Theme.panelHeight + 2
     onDismissed: root.notificationModel.closeHistory()
 
+    function toggleGroup(key) {
+        root.expandedGroupKey = root.expandedGroupKey === key ? "" : key;
+    }
+
     onVisibleChanged: {
-        if (visible) Qt.callLater(function() { historySurface.forceActiveFocus(); });
+        if (visible) {
+            root.expandedGroupKey = "";
+            Qt.callLater(function() { historySurface.forceActiveFocus(); });
+        } else {
+            root.keyboardFocus = false;
+        }
     }
 
     ShellSurface {
@@ -55,7 +66,8 @@ ClickAwayPopup {
                 eyebrow: "Recent activity"
                 title: "Notifications"
                 subtitle: root.notificationModel.history.length > 0
-                    ? root.notificationModel.history.length + " saved / newest first"
+                    ? root.notificationModel.history.length + " saved / "
+                        + root.notificationModel.historyGroups.length + " apps"
                     : "Nothing saved yet"
 
                 ShellButton {
@@ -104,113 +116,103 @@ ClickAwayPopup {
                         spacing: Theme.spacingLg
 
                         Repeater {
-                            model: root.notificationModel.history
+                            model: root.notificationModel.historyGroups
 
-                            delegate: Rectangle {
-                            id: historyEntry
+                            delegate: ColumnLayout {
+                                id: historyGroup
 
-                            required property var modelData
+                                required property var modelData
 
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Math.max(82, historyContent.implicitHeight + 28)
-                            radius: Theme.notificationCardRadius
-                            color: historyEntry.modelData.urgencyName === "critical" ? Theme.dangerSurface : Theme.surface
-                            border.color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.popupBorder
-                            border.width: Theme.controlBorderWidth
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: Theme.scaledSize(14)
-                                spacing: Theme.spacingXxl
+                                Layout.fillWidth: true
+                                spacing: Theme.spacingSm
 
                                 Rectangle {
-                                    Layout.preferredWidth: Theme.notificationAccentWidth
-                                    Layout.fillHeight: true
-                                    radius: Theme.notificationAccentRadius
-                                    color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.accent
-                                }
-
-                                NotificationAvatar {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    imageSource: historyEntry.modelData.image || ""
-                                    iconSource: historyEntry.modelData.appIcon || ""
-                                }
-
-                                ColumnLayout {
-                                    id: historyContent
-
                                     Layout.fillWidth: true
-                                    spacing: Theme.tightSpacing
+                                    visible: historyGroup.modelData.count > 1
+                                    implicitHeight: Theme.scaledSize(30)
+                                    radius: Theme.smallRadius
+                                    color: groupHeaderMouse.containsMouse
+                                        ? Theme.controlHoverFill : Theme.controlNormalFill
+                                    border.color: groupHeaderMouse.containsMouse
+                                        ? Theme.controlHoverBorder : Theme.controlNormalBorder
+                                    border.width: Theme.controlBorderWidth
 
                                     RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Theme.listSpacing * 2
+                                        anchors.fill: parent
+                                        anchors.leftMargin: Theme.spacingMd
+                                        anchors.rightMargin: Theme.spacingMd
+                                        spacing: Theme.spacingSm
 
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: historyEntry.modelData.appName || "Notification"
-                                        color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.menuActionText
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontCaptionSize
-                                        font.bold: true
-                                        font.letterSpacing: 0.5
-                                        elide: Text.ElideRight
+                                        IconText {
+                                            text: Icons.notifications
+                                            color: Theme.accent
+                                            font.pixelSize: Theme.fontBodySmallSize
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: historyGroup.modelData.appName
+                                            color: Theme.menuActionText
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontBodySmallSize
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            text: historyGroup.modelData.count + " notifications"
+                                            color: Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaptionSize
+                                        }
+
+                                        Text {
+                                            text: root.expandedGroupKey === historyGroup.modelData.key
+                                                ? "Hide" : "Show all"
+                                            color: Theme.text
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaptionSize
+                                            font.bold: true
+                                        }
                                     }
 
-                                    Text {
-                                        text: Qt.formatTime(new Date(historyEntry.modelData.timestamp || Date.now()), "hh:mm")
-                                        color: Theme.menuMutedText
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.smallFontSize
+                                    MouseArea {
+                                        id: groupHeaderMouse
+
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.toggleGroup(historyGroup.modelData.key)
                                     }
                                 }
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: historyEntry.modelData.summary || historyEntry.modelData.urgencyName || ""
-                                    color: Theme.popupText
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.bodyFontSize
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
+                                Repeater {
+                                    model: historyGroup.modelData.count > 1
+                                            && root.expandedGroupKey !== historyGroup.modelData.key
+                                        ? historyGroup.modelData.items.slice(0, 1)
+                                        : historyGroup.modelData.items
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: text.length > 0
-                                    text: historyEntry.modelData.body || ""
-                                    color: Theme.menuText
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.smallFontSize
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                }
+                                    delegate: NotificationHistoryEntry {
+                                        required property var modelData
 
-                                // Only notifications that are still open keep
-                                // working actions.
-                                    NotificationActions {
-                                        Layout.topMargin: Theme.tightSpacing
-                                        actions: root.notificationModel.actionable[historyEntry.modelData.key]
-                                            ? root.notificationModel.actionsFor(historyEntry.modelData.key) : []
-                                        critical: historyEntry.modelData.urgencyName === "critical"
-                                        showDefault: true
-                                        onInvoked: identifier => root.notificationModel.invokeAction(historyEntry.modelData.key, identifier)
+                                        entry: modelData
+                                        notificationModel: root.notificationModel
+                                        onReplyFocusRequested: root.requestKeyboardFocus()
+                                        onCloseRequested: root.notificationModel.removeHistory(modelData.key)
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            PanelScrollBar {
-                flickable: historyFlick
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.scaledSize(2)
-            }
+                PanelScrollBar {
+                    flickable: historyFlick
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.scaledSize(2)
+                }
             }
         }
     }

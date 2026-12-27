@@ -580,6 +580,22 @@ ClickAwayPopup {
                     }
 
                     SectionLabel {
+                        label: "Now Playing"
+                        Layout.topMargin: 2
+                        visible: mediaWidget.hasPlayer
+                    }
+
+                    GroupCard {
+                        visible: mediaWidget.hasPlayer
+
+                        MediaWidget {
+                            id: mediaWidget
+
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    SectionLabel {
                         label: "Levels"
                         Layout.topMargin: 2
                     }

@@ -20,6 +20,7 @@ PopupWindow {
     property bool dismissOnOutsideClick: false
     property string escapeTarget: ""
     property string escapeMethod: "close"
+    property bool keyboardFocus: false
 
     readonly property var targetScreen: Quickshell.screens.length > 0
         ? Quickshell.screens[0] : null
@@ -32,8 +33,14 @@ PopupWindow {
 
     signal dismissed
 
+    function requestKeyboardFocus() {
+        root.keyboardFocus = true;
+        if (root._backingWindow && root._backingWindow.requestActivate)
+            root._backingWindow.requestActivate();
+    }
+
     color: Theme.transparent
-    grabFocus: false
+    grabFocus: root.keyboardFocus
     implicitWidth: root.panelWidth
     implicitHeight: root.panelHeight
 

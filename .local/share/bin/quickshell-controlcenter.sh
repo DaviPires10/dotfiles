@@ -1269,7 +1269,7 @@ cmd_focus_popup() {
         geo="$(xdotool getwindowgeometry --shell "$id" 2>/dev/null || true)"
         WIDTH=0; HEIGHT=0; X=0; Y=0; WINDOW="$id"; SCREEN=0
         eval "$geo"
-        (( WIDTH >= 300 && HEIGHT >= 200 )) || continue
+        (( WIDTH >= 300 && HEIGHT >= 80 )) || continue
         area=$(( WIDTH * HEIGHT ))
         if (( area > best )); then
             best=$area
@@ -1296,10 +1296,19 @@ cmd_restore_focus() {
         geo="$(xdotool getwindowgeometry --shell "$id" 2>/dev/null || true)"
         WIDTH=0; HEIGHT=0; X=0; Y=0; WINDOW="$id"; SCREEN=0
         eval "$geo"
-        if (( WIDTH >= 300 && HEIGHT >= 200 )); then
+        if (( WIDTH >= 300 && HEIGHT >= 80 )); then
             return 0
         fi
     done < <(xdotool search --onlyvisible --class '.*' 2>/dev/null || true)
+    local current current_name
+    current="$(xdotool getwindowfocus 2>/dev/null || true)"
+    current_name="$(xdotool getwindowname "$current" 2>/dev/null || true)"
+    if [[ "$current" =~ ^[0-9]+$ && "$current" != "$prev" \
+            && "$current_name" != "quickshell" && "$current_name" != "i3" \
+            && -n "$current_name" ]]; then
+        rm -f "$state"
+        return 0
+    fi
     rm -f "$state"
     if [[ "$prev" =~ ^[0-9]+$ ]]; then
         xdotool windowfocus "$prev" 2>/dev/null || true

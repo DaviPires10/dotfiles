@@ -172,4 +172,26 @@ ShellRoot {
             return trayPanel.shown;
         }
     }
+
+    IpcHandler {
+        target: "media"
+
+        function next(): void {
+            MediaModel.cycle(1);
+        }
+
+        function previous(): void {
+            MediaModel.cycle(-1);
+        }
+
+        function select(key: string): void {
+            MediaModel.selectByKey(key);
+        }
+
+        function current(): string {
+            const player = MediaModel.current;
+            return player ? MediaModel.trackTitle(player) + " | "
+                + MediaModel.playerName(player) : "";
+        }
+    }
 }

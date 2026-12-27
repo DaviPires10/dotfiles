@@ -10,6 +10,8 @@ Scope {
 
     property var notifications: []
     property var history: []
+    readonly property var notificationGroups: root.groupEntries(root.notifications)
+    readonly property var historyGroups: root.groupEntries(root.history)
     // Notifications that are still open and carry actions, by item key. Kept
     // out of history because history is saved as JSON.
     property var actionable: ({})
@@ -155,6 +157,32 @@ Scope {
         return "normal";
     }
 
+    // Group entries by app while preserving newest-first order inside each
+    // group and first-seen order between groups.
+    function groupEntries(entries) {
+        const list = entries || [];
+        const groups = [];
+        const index = {};
+        for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            const appName = item.appName || "Notification";
+            const key = appName.toLowerCase();
+            if (!(key in index)) {
+                index[key] = groups.length;
+                groups.push({
+                    "key": key,
+                    "appName": appName,
+                    "count": 0,
+                    "items": []
+                });
+            }
+            const group = groups[index[key]];
+            group.items.push(item);
+            group.count = group.items.length;
+        }
+        return groups;
+    }
+
     function inferredIconName(appName, desktopEntry) {
         const key = ((appName || "") + " " + (desktopEntry || "")).toLowerCase();
         if (key.includes("whatsapp") || key.includes("zapfast")) return "whatsapp";
@@ -175,6 +203,13 @@ Scope {
         return Quickshell.iconPath(icon);
     }
 
+    function isMediaNotification(notification) {
+        if (!notification) return false;
+        const hints = notification.hints || {};
+        if (hints["x-quickshell-media-player"] !== undefined) return true;
+        return String(notification.appName || "") === "Now Playing";
+    }
+
     function snapshot(notification, key) {
         const actions = (notification.actions || []).map(action => ({
             "identifier": action.identifier,
@@ -193,6 +228,9 @@ Scope {
             "urgencyName": root.urgencyName(notification.urgency),
             "actions": actions,
             "hasDefaultAction": actions.some(action => action.identifier === "default"),
+            "hasInlineReply": notification.hasInlineReply === true,
+            "inlineReplyPlaceholder": notification.inlineReplyPlaceholder || "Reply...",
+            "skipHistory": root.isMediaNotification(notification),
             // A critical notification that asks for a decision stays up until
             // the user answers or dismisses it.
             "timeoutMs": critical && actions.length > 0 ? 0
@@ -224,7 +262,8 @@ Scope {
             const updated = root.snapshot(notification, key);
             const visible = root.notifications.some(n => n.key === key);
             root.notifications = root.notifications.map(n => n.key === key ? updated : n);
-            if (updated.actions.length > 0) root.rememberActionable(key, notification);
+            if (updated.actions.length > 0 || updated.hasInlineReply)
+                root.rememberActionable(key, notification);
             else root.forgetActionable(key);
             root.addHistory(updated);
             if ((root.popupSuppressed && updated.urgencyName !== "critical")
@@ -241,6 +280,8 @@ Scope {
         notification.imageChanged.connect(scheduleRefresh);
         notification.appIconChanged.connect(scheduleRefresh);
         notification.desktopEntryChanged.connect(scheduleRefresh);
+        notification.hasInlineReplyChanged.connect(scheduleRefresh);
+        notification.inlineReplyPlaceholderChanged.connect(scheduleRefresh);
         watchedActions = (notification.actions || []).slice();
         for (const action of watchedActions) action.textChanged.connect(scheduleRefresh);
 
@@ -249,7 +290,8 @@ Scope {
             root.remove(item.key);
             root.forgetActionable(item.key);
         });
-        if (item.actions.length > 0) root.rememberActionable(item.key, notification);
+        if (item.actions.length > 0 || item.hasInlineReply)
+            root.rememberActionable(item.key, notification);
         root.addHistory(item);
 
         if (root.popupSuppressed && item.urgencyName !== "critical") {
@@ -295,6 +337,26 @@ Scope {
         }));
     }
 
+    function canReply(key) {
+        const notification = root.actionable[key];
+        return !!notification && notification.hasInlineReply === true;
+    }
+
+    function replyPlaceholder(key) {
+        const notification = root.actionable[key];
+        return notification && notification.inlineReplyPlaceholder
+            ? String(notification.inlineReplyPlaceholder) : "Reply...";
+    }
+
+    function sendInlineReply(key, text) {
+        const notification = root.actionable[key];
+        const value = String(text || "").trim();
+        if (!notification || notification.hasInlineReply !== true
+                || value.length === 0) return false;
+        notification.sendInlineReply(value);
+        return true;
+    }
+
     function invokeAction(key, identifier) {
         const notification = root.actionable[key];
         if (!notification) return false;
@@ -326,6 +388,7 @@ Scope {
     }
 
     function addHistory(item) {
+        if (item.skipHistory) return;
         const entry = {
             "key": item.key,
             "appName": item.appName,
@@ -348,6 +411,18 @@ Scope {
             if (notification) notification.dismiss();
         }
         root.saveHistory();
+    }
+
+    function removeHistory(key) {
+        if (!root.history.some(entry => entry.key === key)) return;
+        root.history = root.history.filter(entry => entry.key !== key);
+        root.saveHistory();
+        const notification = root.actionable[key];
+        if (notification) {
+            notification.dismiss();
+            root.forgetActionable(key);
+        }
+        root.remove(key);
     }
 
     function clearHistory() {
@@ -517,7 +592,8 @@ Scope {
         keepOnReload: false
         actionsSupported: true
         bodySupported: true
-        bodyMarkupSupported: false
+        bodyMarkupSupported: true
+        inlineReplySupported: true
         imageSupported: true
         persistenceSupported: true
 

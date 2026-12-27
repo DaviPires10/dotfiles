@@ -113,15 +113,6 @@ Item {
             root.valueCommitted(root.liveValue);
         }
         onCanceled: root.liveValue = root.value
-        onWheel: function(wheel) {
-            if (wheel.angleDelta.y === 0) {
-                wheel.accepted = false;
-                return;
-            }
-            const direction = wheel.angleDelta.y > 0 ? 1 : -1;
-            root.moveTo(root.liveValue + direction * root.step);
-            root.valueCommitted(root.liveValue);
-            wheel.accepted = true;
-        }
+        onWheel: wheel => wheel.accepted = false;
     }
 }
