@@ -46,7 +46,7 @@ Singleton {
     readonly property string menuHoverBackground: surfaceHover
     readonly property string menuHoverText: readableText(textStrong, menuHoverBackground)
     readonly property string menuSelectedBackground: surfaceActive
-    readonly property string menuSelectedText: readableText(accentSecondary, menuSelectedBackground)
+    readonly property string menuSelectedText: readableText(textStrong, menuSelectedBackground)
     readonly property string controlNormalFill: surface
     readonly property string controlNormalBorder: highContrast ? textStrong : border
     readonly property string controlNormalText: dark ? readableText(text, controlNormalFill) : readableTextOnSurfaces(text, [controlNormalFill, controlHoverFill])
@@ -58,7 +58,7 @@ Singleton {
     readonly property string controlFocusText: readableText(text, controlFocusFill)
     readonly property string controlSelectedFill: surfaceActive
     readonly property string controlSelectedBorder: highContrast ? textStrong : accentSecondary
-    readonly property string controlSelectedText: readableText(accentSecondary, controlSelectedFill)
+    readonly property string controlSelectedText: readableText(textStrong, controlSelectedFill)
     readonly property string controlDisabledFill: barBackground
     readonly property string controlDisabledBorder: highContrast ? textStrong : border
     readonly property string controlDisabledText: textMuted
@@ -93,7 +93,7 @@ Singleton {
         root.barBackground = mix(base, c1, 0.22);
         root.surface = mix(base, c1, 0.34);
         root.surfaceHover = mix(base, c1, 0.46);
-        root.surfaceActive = mix(base, c1, 0.40);
+        root.surfaceActive = mix(base, c1, 0.54);
         root.border = mix(base, c1, 0.58);
         root.accent = ensureContrast(c3, [root.bg, root.surface, root.surfaceHover], 4.5);
         root.accentSecondary = ensureContrast(c2, [root.bg, root.surface, root.surfaceActive], 4.5);

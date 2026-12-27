@@ -192,7 +192,7 @@ ClickAwayPopup {
                 Layout.preferredWidth: Theme.scaledSize(18)
                 Layout.alignment: Qt.AlignVCenter
                 text: tile.icon
-                color: tile.active ? Theme.accent : Theme.placeholder
+                color: tile.active ? Theme.textStrong : Theme.placeholder
                 font.pixelSize: Theme.scaledSize(16)
             }
 
@@ -213,7 +213,7 @@ ClickAwayPopup {
                 Text {
                     Layout.fillWidth: true
                     text: tile.detail
-                    color: tile.active ? Theme.accent : Theme.textMuted
+                    color: tile.active ? Theme.text : Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontCaptionSize
                     elide: Text.ElideRight
@@ -286,7 +286,7 @@ ClickAwayPopup {
                 Layout.preferredWidth: visible ? Theme.scaledSize(18) : 0
                 Layout.alignment: Qt.AlignVCenter
                 text: toggleRow.leadingLabel
-                color: toggleRow.checked ? Theme.accent : Theme.textMuted
+                color: toggleRow.checked ? Theme.textStrong : Theme.textMuted
                 font.pixelSize: Theme.fontBodySize
             }
 
@@ -297,7 +297,7 @@ ClickAwayPopup {
                 Text {
                     Layout.fillWidth: true
                     text: toggleRow.label
-                    color: Theme.text
+                    color: toggleRow.checked ? Theme.textStrong : Theme.text
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontBodySize
                     font.bold: true
@@ -308,7 +308,7 @@ ClickAwayPopup {
                     Layout.fillWidth: true
                     visible: toggleRow.detail.length > 0
                     text: toggleRow.detail
-                    color: Theme.textMuted
+                    color: toggleRow.checked ? Theme.text : Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontCaptionSize
                     elide: Text.ElideRight
@@ -799,7 +799,7 @@ ClickAwayPopup {
                                     IconText {
                                         Layout.alignment: Qt.AlignVCenter
                                         text: Icons.wifi
-                                        color: networkDelegate.modelData.inUse ? Theme.accent : Theme.textMuted
+                                        color: networkDelegate.modelData.inUse ? Theme.textStrong : Theme.textMuted
                                         font.pixelSize: Theme.fontBodySize
                                     }
 
@@ -810,7 +810,7 @@ ClickAwayPopup {
                                         Text {
                                             Layout.fillWidth: true
                                             text: networkDelegate.modelData.ssid
-                                            color: Theme.text
+                                            color: networkDelegate.modelData.inUse ? Theme.textStrong : Theme.text
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Theme.fontBodySmallSize
                                             font.bold: true
@@ -822,7 +822,7 @@ ClickAwayPopup {
                                             text: root.securityLabel(networkDelegate.modelData.security)
                                                 + " · " + networkDelegate.modelData.signal + "%"
                                                 + (networkDelegate.modelData.saved ? " · Saved" : "")
-                                            color: Theme.textMuted
+                                            color: networkDelegate.modelData.inUse ? Theme.text : Theme.textMuted
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Theme.fontCaptionSize
                                             elide: Text.ElideRight
@@ -1012,7 +1012,7 @@ ClickAwayPopup {
                                 IconText {
                                     Layout.alignment: Qt.AlignVCenter
                                     text: Icons.bluetooth
-                                    color: deviceDelegate.modelData.connected ? Theme.accent : Theme.textMuted
+                                    color: deviceDelegate.modelData.connected ? Theme.textStrong : Theme.textMuted
                                     font.pixelSize: Theme.fontBodySize
                                 }
 
@@ -1023,7 +1023,7 @@ ClickAwayPopup {
                                     Text {
                                         Layout.fillWidth: true
                                         text: deviceDelegate.modelData.name
-                                        color: Theme.text
+                                        color: deviceDelegate.modelData.connected ? Theme.textStrong : Theme.text
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontBodySmallSize
                                         font.bold: true
@@ -1035,7 +1035,7 @@ ClickAwayPopup {
                                         text: deviceDelegate.modelData.mac
                                             + (deviceDelegate.modelData.connected ? " · Connected"
                                                 : deviceDelegate.modelData.paired ? " · Paired" : " · Available")
-                                        color: Theme.textMuted
+                                        color: deviceDelegate.modelData.connected ? Theme.text : Theme.textMuted
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontCaptionSize
                                         elide: Text.ElideRight
