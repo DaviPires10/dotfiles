@@ -22,7 +22,7 @@ The scripts create `~/.cache/dcol` and its subdirectories on demand.
 
 ## Arch Linux requirements
 
-On CachyOS, using the official and CachyOS repositories:
+On vanilla Arch Linux with the CachyOS repositories enabled:
 
 ```bash
 sudo pacman -S --needed base-devel git \
@@ -41,7 +41,7 @@ sudo pacman -S --needed base-devel git \
 
 Additional packages and notes:
 
-- `zen-browser-bin` and `oh-my-zsh-git` are available from the CachyOS repositories; on vanilla Arch they are AUR packages.
+- `zen-browser-bin` and `oh-my-zsh-git` come from the CachyOS repositories. Without those repositories, install them from the AUR with `yay`.
 - `clipmenud` is launched as `clipmenud --watch cliphist store`. The `--watch` option comes from an adapted clipmenu build, not upstream `clipmenu-git`. Build and install it from the clipmenu fork in `../clipmenu` with `make && sudo make install`.
 - `oh-my-zsh-git` installs to `/usr/share/oh-my-zsh`, which `.zshrc` expects.
 - `swww` is only used by the Wayland branch of `wallpaper.sh`; the X11 branch uses `xwallpaper`.
