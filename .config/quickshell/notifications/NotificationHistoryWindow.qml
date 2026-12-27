@@ -62,7 +62,7 @@ ClickAwayPopup {
 
             LargeSurfaceHeader {
                 Layout.fillWidth: true
-                spacing: Theme.spacingMd
+                spacing: Theme.spacingSm
                 eyebrow: "Recent activity"
                 title: "Notifications"
                 subtitle: root.notificationModel.history.length > 0
@@ -71,15 +71,24 @@ ClickAwayPopup {
                     : "Nothing saved yet"
 
                 ShellButton {
+                    label: ""
+                    leadingLabel: Icons.back
+                    accessibleDescription: "Back"
+                    onActivated: root.notificationModel.goBack()
+                }
+
+                ShellButton {
                     label: "Clear"
                     leadingLabel: Icons.clear
+                    labelSpacing: Theme.spacingXs
                     enabled: root.notificationModel.history.length > 0
                     onActivated: root.notificationModel.clearHistory()
                 }
 
                 ShellButton {
-                    label: "Close"
+                    label: ""
                     leadingLabel: Icons.close
+                    accessibleDescription: "Close"
                     onActivated: root.notificationModel.closeHistory()
                 }
             }

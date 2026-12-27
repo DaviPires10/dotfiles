@@ -80,7 +80,7 @@ RowLayout {
     RowLayout {
         id: headerActions
 
-        spacing: Theme.spacingLg
+        spacing: Theme.spacingSm
         Layout.alignment: Qt.AlignVCenter
     }
 }
