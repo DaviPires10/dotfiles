@@ -20,7 +20,7 @@ ClickAwayPopup {
 
     visible: root.controlCenterModel.visible
     escapeTarget: "controlcenter"
-    escapeMethod: "close"
+    escapeMethod: "back"
     popupWidth: Theme.controlCenterWidth
     popupX: root.targetScreen
         ? Math.max(0, root.targetScreen.width - Theme.controlCenterWidth - Theme.controlCenterX)
@@ -334,7 +334,7 @@ ClickAwayPopup {
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {
-                root.controlCenterModel.close();
+                root.controlCenterModel.goBack();
                 event.accepted = true;
             }
         }

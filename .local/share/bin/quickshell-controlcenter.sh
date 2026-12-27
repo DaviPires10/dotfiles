@@ -1122,7 +1122,6 @@ def worker():
                 stderr=subprocess.DEVNULL,
                 check=False,
             )
-            os._exit(0)
         if kind == "click":
             x, y = payload
             if pw > 0 and ph > 0 and px <= x < px + pw and py <= y < py + ph:

@@ -17,7 +17,7 @@ ClickAwayPopup {
     visible: root.targetWindow !== null && root.targetScreen !== null
         && root.notificationModel.historyVisible
     escapeTarget: "notifications"
-    escapeMethod: "closeHistory"
+    escapeMethod: "back"
     popupWidth: historyWidth
     popupHeight: historyHeight
     popupX: root.targetScreen
@@ -40,7 +40,7 @@ ClickAwayPopup {
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {
-                root.notificationModel.closeHistory();
+                root.notificationModel.goBack();
                 event.accepted = true;
             }
         }

@@ -2,6 +2,7 @@
 #include <X11/keysym.h>
 #include <X11/extensions/record.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,31 +40,40 @@ static void close_popup(void) {
     if (pid > 0) {
         waitpid(pid, NULL, 0);
     }
-    _exit(0);
+    /* Keep listening while the popup stays open; Quickshell stops the
+       watcher when the popup actually closes. */
 }
 
 static void on_record(XPointer closure, XRecordInterceptData *hook) {
     (void)closure;
-    if (hook->category == XRecordFromServer && !hook->client_swapped) {
-        XEvent *event = (XEvent *)hook->data;
-        int type = event->xany.type & 0x7f;
-        if (type == KeyPress) {
-            if ((KeyCode)event->xkey.keycode == escape_code) {
-                XRecordFreeData(hook);
-                close_popup();
-            }
-        } else if (type == ButtonPress) {
-            if (event->xbutton.button == 1) {
-                int x = event->xbutton.x_root;
-                int y = event->xbutton.y_root;
-                int inside = pw > 0 && ph > 0
-                    && x >= px && x < px + pw
-                    && y >= py && y < py + ph;
-                spawn_helper(inside ? "focus-popup" : "focus-outside");
-            }
-        }
+    if (hook->category != XRecordFromServer || hook->client_swapped) {
+        XRecordFreeData(hook);
+        return;
+    }
+
+    /* XRecord hands back raw wire events, not Xlib's XEvent union. */
+    const unsigned char *data = hook->data;
+    unsigned long len = hook->data_len * 4;
+    int type = data[0] & 0x7f;
+    int detail = data[1];
+    int x = 0, y = 0;
+    if (len >= 24) {
+        int16_t sx = 0, sy = 0;
+        memcpy(&sx, data + 20, sizeof(sx));
+        memcpy(&sy, data + 22, sizeof(sy));
+        x = sx;
+        y = sy;
     }
     XRecordFreeData(hook);
+
+    if (type == KeyPress && (KeyCode)detail == escape_code) {
+        close_popup();
+    } else if (type == ButtonPress && detail == 1) {
+        int inside = pw > 0 && ph > 0
+            && x >= px && x < px + pw
+            && y >= py && y < py + ph;
+        spawn_helper(inside ? "focus-popup" : "focus-outside");
+    }
 }
 
 int main(int argc, char **argv) {

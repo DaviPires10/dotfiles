@@ -73,6 +73,15 @@ Scope {
         root.stopWatch();
     }
 
+    // Escape backs out of any subpage before closing the control center.
+    function goBack() {
+        if (root.page !== "overview") {
+            root.setPage("overview");
+            return;
+        }
+        root.close();
+    }
+
     function toggle() {
         if (root.visible) root.close();
         else root.open();

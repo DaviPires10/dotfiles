@@ -81,6 +81,11 @@ ShellRoot {
             if (notificationModel.historyVisible)
                 controlCenterModel.close();
         }
+
+        function onEscapeRequested() {
+            notificationModel.closeHistory();
+            controlCenterModel.open();
+        }
     }
 
     IpcHandler {
@@ -96,6 +101,10 @@ ShellRoot {
 
         function toggle(): void {
             controlCenterModel.toggle();
+        }
+
+        function back(): void {
+            controlCenterModel.goBack();
         }
 
         function openPage(page: string): void {
@@ -121,6 +130,10 @@ ShellRoot {
 
         function closeHistory(): void {
             notificationModel.closeHistory();
+        }
+
+        function back(): void {
+            notificationModel.goBack();
         }
 
         function toggleHistory(): void {

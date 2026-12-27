@@ -14,6 +14,7 @@ Scope {
     // out of history because history is saved as JSON.
     property var actionable: ({})
     property bool historyVisible: false
+    signal escapeRequested
     property int sequence: 0
     readonly property string sessionKey: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)
     property bool doNotDisturb: false
@@ -338,6 +339,11 @@ Scope {
 
     function openHistory() {
         root.historyVisible = true;
+    }
+
+    function goBack() {
+        if (root.historyVisible)
+            root.escapeRequested();
     }
 
     function toggleHistory() {
