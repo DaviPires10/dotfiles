@@ -6,23 +6,30 @@ Scope {
 
     property bool visible: false
     property double timestamp: Date.now()
+    property double selectedTimestamp: Date.now()
     property int year: new Date(root.timestamp).getFullYear()
     property int month: new Date(root.timestamp).getMonth()
 
     readonly property string monthTitle: Qt.formatDate(
         new Date(root.year, root.month, 1), "MMMM yyyy")
+    readonly property string selectedDateKey: Qt.formatDate(
+        new Date(root.selectedTimestamp), "yyyy-MM-dd")
+    readonly property string todayDateKey: Qt.formatDate(
+        new Date(root.timestamp), "yyyy-MM-dd")
 
     readonly property var days: {
         const first = new Date(root.year, root.month, 1);
         const offset = (first.getDay() + 6) % 7;
-        const today = new Date(root.timestamp);
         const rows = [];
         for (let index = 0; index < 42; index++) {
             const date = new Date(root.year, root.month, index - offset + 1);
+            const dateKey = Qt.formatDate(date, "yyyy-MM-dd");
             rows.push({
                 day: date.getDate(),
+                timestamp: date.getTime(),
                 current: date.getMonth() === root.month && date.getFullYear() === root.year,
-                today: date.toDateString() === today.toDateString()
+                today: dateKey === root.todayDateKey,
+                selected: dateKey === root.selectedDateKey
             });
         }
         return rows;
@@ -38,8 +45,16 @@ Scope {
     function today() {
         const now = new Date();
         root.timestamp = now.getTime();
+        root.selectedTimestamp = now.getTime();
         root.year = now.getFullYear();
         root.month = now.getMonth();
+    }
+
+    function selectTimestamp(timestamp) {
+        const date = new Date(timestamp);
+        root.selectedTimestamp = date.getTime();
+        root.year = date.getFullYear();
+        root.month = date.getMonth();
     }
 
     function changeMonth(delta) {

@@ -107,20 +107,42 @@ ClickAwayPopup {
                     model: root.calendarModel.days
 
                     delegate: Rectangle {
+                        id: dayCell
+
                         required property var modelData
+
+                        property bool hovered: dayMouse.containsMouse
 
                         Layout.fillWidth: true
                         implicitHeight: Theme.controlHeight
                         radius: Theme.smallRadius
-                        color: modelData.today ? Theme.accent : Theme.transparent
+                        color: modelData.selected ? Theme.accent
+                            : modelData.today ? Theme.controlSelectedFill
+                            : hovered ? Theme.controlHoverFill
+                            : Theme.transparent
+                        border.color: modelData.today && !modelData.selected
+                            ? Theme.accent : Theme.transparent
+                        border.width: modelData.today && !modelData.selected
+                            ? Theme.controlBorderWidth : 0
 
                         UiText {
                             anchors.centerIn: parent
                             text: String(parent.modelData.day)
-                            color: parent.modelData.today ? Theme.accentText
+                            color: parent.modelData.selected ? Theme.accentText
+                                : parent.modelData.today ? Theme.textStrong
                                 : parent.modelData.current ? Theme.menuText
                                 : Theme.menuMutedText
+                            font.bold: parent.modelData.selected || parent.modelData.today
                             opacity: parent.modelData.current ? 1 : 0.55
+                        }
+
+                        MouseArea {
+                            id: dayMouse
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.calendarModel.selectTimestamp(dayCell.modelData.timestamp)
                         }
                     }
                 }
