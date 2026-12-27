@@ -197,6 +197,7 @@ ClickAwayPopup {
         id: menuItem
 
         property string label: ""
+        property string icon: ""
         property bool danger: false
 
         signal activated
@@ -206,17 +207,29 @@ ClickAwayPopup {
         radius: Theme.controlRadius
         color: menuItemMouse.containsMouse ? Theme.menuHoverBackground : Theme.transparent
 
-        UiText {
-            anchors.left: parent.left
-            anchors.right: parent.right
+        RowLayout {
+            anchors.fill: parent
             anchors.leftMargin: Theme.controlPaddingX
             anchors.rightMargin: Theme.controlPaddingX
-            anchors.verticalCenter: parent.verticalCenter
-            text: menuItem.label
-            color: menuItem.danger ? Theme.danger
-                : menuItemMouse.containsMouse ? Theme.menuHoverText : Theme.menuText
-            font.pixelSize: Theme.fontBodySmallSize
-            elide: Text.ElideRight
+            spacing: Theme.spacingLg
+
+            IconText {
+                Layout.preferredWidth: Theme.scaledSize(16)
+                Layout.alignment: Qt.AlignVCenter
+                text: menuItem.icon
+                color: menuItem.danger ? Theme.danger
+                    : menuItemMouse.containsMouse ? Theme.menuHoverText : Theme.menuActionText
+                font.pixelSize: Theme.fontBodySmallSize
+            }
+
+            UiText {
+                Layout.fillWidth: true
+                text: menuItem.label
+                color: menuItem.danger ? Theme.danger
+                    : menuItemMouse.containsMouse ? Theme.menuHoverText : Theme.menuText
+                font.pixelSize: Theme.fontBodySmallSize
+                elide: Text.ElideRight
+            }
         }
 
         MouseArea {
@@ -970,6 +983,7 @@ ClickAwayPopup {
                                             && (networkDelegate.modelData.saved
                                                 || networkDelegate.modelData.inUse)
                                         label: "Change password"
+                                        icon: Icons.key
                                         onActivated: root.openPasswordPrompt(
                                             networkDelegate.modelData.ssid, "change")
                                     }
@@ -977,6 +991,7 @@ ClickAwayPopup {
                                     NetworkMenuItem {
                                         visible: networkDelegate.modelData.saved
                                         label: "Forget network"
+                                        icon: Icons.trash
                                         danger: true
                                         onActivated: root.forgetNetwork(networkDelegate.modelData)
                                     }

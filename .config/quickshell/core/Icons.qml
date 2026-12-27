@@ -40,6 +40,8 @@ Singleton {
     readonly property string clear: "\uf014"
     readonly property string close: "\uf00d"
     readonly property string moreVertical: "\uf142"
+    readonly property string key: "\uf084"
+    readonly property string trash: "\uf1f8"
     readonly property string back: "\uf053"
     readonly property string chevronRight: "\uf054"
     readonly property string user: "\uf007"
