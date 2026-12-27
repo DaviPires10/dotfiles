@@ -45,7 +45,7 @@ Additional packages and notes:
 - `clipmenud` is launched as `clipmenud --watch cliphist store`. The `--watch` option comes from an adapted clipmenu build, not upstream `clipmenu-git`. Build and install it from the clipmenu fork in `../clipmenu` with `make && sudo make install`.
 - `oh-my-zsh-git` installs to `/usr/share/oh-my-zsh`, which `.zshrc` expects.
 - `swww` is only used by the Wayland branch of `wallpaper.sh`; the X11 branch uses `xwallpaper`.
-- `gvfs` is needed for the remote mounts defined in `.config/yazi/vfs.toml`.
+- `gvfs` is needed for remote mounts in yazi; the personal `~/.config/yazi/vfs.toml` is intentionally left out of the repo.
 - Keybinds reference `xcolor` and `coomer`; remove or change those binds if the tools are not installed.
 - The `DJ-FOX-C` cursor theme is set in `.xprofile` and is not packaged here.
 
