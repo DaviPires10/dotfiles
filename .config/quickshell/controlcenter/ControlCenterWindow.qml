@@ -64,7 +64,6 @@ ClickAwayPopup {
         case "audio": return "Audio";
         case "session": return "Session";
         case "actions": return "Quick Actions";
-        case "keybinds": return "Keybinds";
         default: return "Control Center";
         }
     }
@@ -88,6 +87,22 @@ ClickAwayPopup {
             return root.controlCenterModel.wifiSsid;
         if (root.controlCenterModel.wifiSearching) return "Searching...";
         return "Not connected";
+    }
+
+    function powerProfileLabel(profile) {
+        switch (profile) {
+        case "performance": return "Performance";
+        case "power-saver": return "Power Saver";
+        default: return "Balanced";
+        }
+    }
+
+    function powerProfileIcon(profile) {
+        switch (profile) {
+        case "performance": return Icons.performance;
+        case "power-saver": return Icons.powerSaver;
+        default: return Icons.balanced;
+        }
     }
 
     function requestNetwork(network) {
@@ -116,7 +131,7 @@ ClickAwayPopup {
     }
 
     function runSession(action) {
-        if (action === "lock" || action === "suspend") {
+        if (action === "lock" || action === "suspend" || action === "hibernate") {
             root.armedAction = "";
             root.controlCenterModel.sessionAction(action);
             return;
@@ -417,11 +432,11 @@ ClickAwayPopup {
                         }
 
                         QuickTile {
-                            label: "Touchpad"
-                            icon: Icons.touchpad
-                            active: root.controlCenterModel.touchpadEnabled
-                            detail: root.controlCenterModel.touchpadEnabled ? "On" : "Off"
-                            onActivated: root.controlCenterModel.toggleTouchpad()
+                            label: "Airplane Mode"
+                            icon: Icons.airplane
+                            active: root.controlCenterModel.airplaneMode
+                            detail: root.controlCenterModel.airplaneMode ? "On" : "Off"
+                            onActivated: root.controlCenterModel.toggleAirplane()
                         }
 
                         QuickTile {
@@ -590,6 +605,42 @@ ClickAwayPopup {
                     }
 
                     SectionLabel {
+                        label: "Power Mode"
+                        Layout.topMargin: 2
+                        visible: root.controlCenterModel.powerProfiles.length > 0
+                    }
+
+                    GroupCard {
+                        visible: root.controlCenterModel.powerProfiles.length > 0
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 4
+                            Layout.topMargin: 2
+                            Layout.bottomMargin: 2
+                            spacing: Theme.spacingSm
+
+                            Repeater {
+                                model: root.controlCenterModel.powerProfiles
+
+                                delegate: ShellButton {
+                                    id: powerButton
+
+                                    required property var modelData
+
+                                    Layout.fillWidth: true
+                                    label: root.powerProfileLabel(powerButton.modelData)
+                                    leadingLabel: root.powerProfileIcon(powerButton.modelData)
+                                    primary: root.controlCenterModel.powerProfile === powerButton.modelData
+                                    enabled: !root.controlCenterModel.busy
+                                    onActivated: root.controlCenterModel.setPowerProfile(powerButton.modelData)
+                                }
+                            }
+                        }
+                    }
+
+                    SectionLabel {
                         label: "Settings"
                         Layout.topMargin: 2
                     }
@@ -663,15 +714,6 @@ ClickAwayPopup {
                             onActivated: root.controlCenterModel.setPage("actions")
                         }
 
-                        MenuRow {
-                            Layout.fillWidth: true
-                            label: "Keybinds"
-                            leadingLabel: Icons.keybinds
-                            detail: root.controlCenterModel.keybinds.length > 0
-                                ? root.controlCenterModel.keybinds.length + " binds" : ""
-                            navigates: true
-                            onActivated: root.controlCenterModel.setPage("keybinds")
-                        }
                     }
                 }
 
@@ -1241,6 +1283,16 @@ ClickAwayPopup {
                     ShellButton {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
+                        label: "Hibernate"
+                        leadingLabel: Icons.hibernate
+                        compact: false
+                        enabled: !root.controlCenterModel.busy
+                        onActivated: root.runSession("hibernate")
+                    }
+
+                    ShellButton {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
                         label: root.sessionLabel("logout", "Log Out", "Confirm Log Out")
                         leadingLabel: Icons.logout
                         danger: true
@@ -1373,34 +1425,6 @@ ClickAwayPopup {
                     }
                 }
 
-                // ---------------- Keybinds ----------------
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: root.controlCenterModel.page === "keybinds"
-                    spacing: Theme.spacingSm
-
-                    SectionLabel {
-                        label: root.controlCenterModel.keybinds.length + " configured keybinds"
-                    }
-
-                    GroupCard {
-                        Repeater {
-                            model: root.controlCenterModel.keybinds
-
-                            delegate: MenuRow {
-                                id: keybindRow
-
-                                required property var modelData
-
-                                Layout.fillWidth: true
-                                implicitHeight: root.compactRowHeight
-                                label: keybindRow.modelData.description
-                                leadingLabel: Icons.keyboard
-                                detail: keybindRow.modelData.key
-                            }
-                        }
-                    }
-                }
             }
         }
     }

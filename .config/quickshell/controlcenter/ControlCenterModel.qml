@@ -6,7 +6,9 @@ import qs.core
 Scope {
     id: root
 
-    readonly property var pages: ["overview", "network", "bluetooth", "audio", "session", "actions", "keybinds"]
+    readonly property var pages: ["overview", "network", "bluetooth", "audio", "session", "actions"]
+    readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell"
+    readonly property string restorePath: root.cacheDir + "/controlcenter-restore.json"
 
     property bool visible: false
     property string page: "overview"
@@ -36,9 +38,10 @@ Scope {
     property var sinks: []
     property var sources: []
 
+    property bool airplaneMode: false
     property int brightness: -1
-    property bool touchpadEnabled: false
-    property var keybinds: []
+    property string powerProfile: ""
+    property var powerProfiles: []
     property string hostname: ""
     property string username: ""
 
@@ -53,6 +56,7 @@ Scope {
         root.message = "";
         root.messageIsError = false;
         root.refresh();
+        root.startWatch();
     }
 
     function close() {
@@ -65,6 +69,7 @@ Scope {
         root.settlePolls = 0;
         root.wifiSearching = false;
         root.bluetoothSearching = false;
+        root.stopWatch();
     }
 
     function toggle() {
@@ -79,6 +84,7 @@ Scope {
         root.message = "";
         root.messageIsError = false;
         root.refresh();
+        root.startWatch();
     }
 
     function setPage(name) {
@@ -87,6 +93,16 @@ Scope {
         root.message = "";
         root.messageIsError = false;
         root.refresh();
+        root.startWatch();
+    }
+
+    function startWatch() {
+        if (!watchProcess.running) watchProcess.running = true;
+    }
+
+    function stopWatch() {
+        watchRestart.stop();
+        if (watchProcess.running) watchProcess.running = false;
     }
 
     function refresh() {
@@ -102,13 +118,13 @@ Scope {
         const nextDevices = [];
         const nextSinks = [];
         const nextSources = [];
-        const nextKeybinds = [];
 
         let wifiOn = false, wifiSsid = "", wifiDev = "";
         let btOn = false, btDiscovering = false;
         let vol = 0, volMuted = false, sink = "", sinkDesc = "";
         let micVol = 0, micMuted = false, source = "", sourceDesc = "";
-        let bright = -1, touchpad = false, host = "", user = "";
+        let bright = -1, airplane = false, powerActive = "", powerAvailable = "";
+        let host = "", user = "";
 
         const lines = String(text || "").split("\n");
         for (let i = 0; i < lines.length; i++) {
@@ -168,12 +184,12 @@ Scope {
                 bright = parseInt(f[1], 10);
                 if (isNaN(bright)) bright = -1;
                 break;
-            case "touchpad":
-                touchpad = f[1] === "1";
+            case "airplane":
+                airplane = f[1] === "1";
                 break;
-            case "keybind":
-                if (!f[1]) break;
-                nextKeybinds.push({"key": f[1], "description": f[2] || ""});
+            case "power":
+                powerActive = f[1] || "";
+                powerAvailable = f[2] || "";
                 break;
             case "host":
                 host = f[1] || "";
@@ -207,10 +223,73 @@ Scope {
         root.sinks = nextSinks;
         root.sources = nextSources;
         root.brightness = bright;
-        root.touchpadEnabled = touchpad;
-        root.keybinds = nextKeybinds;
+        root.airplaneMode = airplane;
+        const available = powerAvailable.length > 0 ? powerAvailable.split(",") : [];
+        root.powerProfiles = ["performance", "balanced", "power-saver"]
+            .filter(profile => available.indexOf(profile) >= 0);
+        root.powerProfile = powerActive;
         root.hostname = host;
         root.username = user;
+    }
+
+    function applyLiveLine(line) {
+        const f = String(line || "").split("\t");
+        if (f.length === 0 || !f[0]) return;
+        switch (f[0]) {
+        case "audio":
+            root.volume = parseInt(f[1], 10) || 0;
+            root.volumeMuted = f[2] === "1";
+            root.sinkName = f[3] || "";
+            root.sinkDescription = f[4] || "";
+            break;
+        case "mic":
+            root.micVolume = parseInt(f[1], 10) || 0;
+            root.micMuted = f[2] === "1";
+            root.sourceName = f[3] || "";
+            root.sourceDescription = f[4] || "";
+            break;
+        case "brightness": {
+            const bright = parseInt(f[1], 10);
+            root.brightness = isNaN(bright) ? -1 : bright;
+            break;
+        }
+        case "wifi":
+            root.wifiEnabled = f[1] === "1";
+            root.wifiSsid = f[2] || "";
+            root.wifiDevice = f[3] || "";
+            if (!root.wifiEnabled || root.wifiSsid.length > 0)
+                root.wifiSearching = false;
+            break;
+        case "bluetooth":
+            root.bluetoothPowered = f[1] === "1";
+            root.bluetoothDiscovering = f[2] === "1";
+            if (!root.bluetoothPowered || root.bluetoothDiscovering)
+                root.bluetoothSearching = false;
+            break;
+        case "airplane":
+            root.airplaneMode = f[1] === "1";
+            break;
+        case "power":
+            root.powerProfile = f[1] || "";
+            break;
+        }
+    }
+
+    // The restart helper replaces this shell process, so the open panel state
+    // is stashed on disk and picked back up by the fresh instance on boot.
+    function rememberForRestart() {
+        if (!root.visible) return;
+        restoreAdapter.visible = true;
+        restoreAdapter.page = root.page;
+        restoreFile.writeAdapter();
+    }
+
+    function restoreAfterRestart() {
+        if (!restoreAdapter.visible) return;
+        const page = root.pages.indexOf(restoreAdapter.page) >= 0
+            ? restoreAdapter.page : "overview";
+        Quickshell.execDetached(["rm", "-f", root.restorePath]);
+        root.openPage(page);
     }
 
     function runAction(args) {
@@ -219,6 +298,8 @@ Scope {
         root.snapshotQueued = false;
         root.message = "";
         root.messageIsError = false;
+        if (args[0] === "action" && args[1] === "restart-quickshell")
+            root.rememberForRestart();
         actionProcess.lastLabel = args[0] || "";
         actionProcess.command = Commands.helperCommand(args);
         actionProcess.running = true;
@@ -229,7 +310,7 @@ Scope {
             root.rescanPolls = 4;
         } else if (label === "bt-scan") {
             root.scanPolls = 4;
-        } else if (label === "wifi-toggle") {
+        } else if (label === "wifi-toggle" || label === "airplane-toggle") {
             // Reconnect after radio on takes several seconds; keep sampling
             // until the panel reflects the live SSID and network list.
             root.settlePolls = Math.max(root.settlePolls, 12);
@@ -243,7 +324,10 @@ Scope {
     }
 
     function toggleWifi() {
-        root.wifiSearching = !root.wifiEnabled;
+        if (root.busy) return;
+        const enabling = !root.wifiEnabled;
+        root.wifiEnabled = enabling;
+        root.wifiSearching = enabling;
         root.runAction(["wifi-toggle"]);
     }
     function rescanWifi() { root.runAction(["wifi-rescan"]); }
@@ -255,7 +339,10 @@ Scope {
     function disconnectWifi() { root.runAction(["wifi-disconnect"]); }
 
     function toggleBluetooth() {
-        root.bluetoothSearching = !root.bluetoothPowered;
+        if (root.busy) return;
+        const enabling = !root.bluetoothPowered;
+        root.bluetoothPowered = enabling;
+        root.bluetoothSearching = enabling;
         root.runAction(["bt-toggle"]);
     }
     function startBluetoothScan() { root.runAction(["bt-scan"]); }
@@ -263,15 +350,51 @@ Scope {
     function btDisconnect(mac) { root.runAction(["bt-disconnect", mac]); }
     function btPair(mac) { root.runAction(["bt-pair", mac]); }
 
-    function setVolume(value) { root.runAction(["audio-volume", String(Math.round(value))]); }
-    function toggleVolumeMute() { root.runAction(["audio-mute-toggle"]); }
-    function setMicVolume(value) { root.runAction(["mic-volume", String(Math.round(value))]); }
-    function toggleMicMute() { root.runAction(["mic-mute-toggle"]); }
+    function setVolume(value) {
+        root.volume = Math.round(value);
+        root.runAction(["audio-volume", String(Math.round(value))]);
+    }
+    function toggleVolumeMute() {
+        if (root.busy) return;
+        root.volumeMuted = !root.volumeMuted;
+        root.runAction(["audio-mute-toggle"]);
+    }
+    function setMicVolume(value) {
+        root.micVolume = Math.round(value);
+        root.runAction(["mic-volume", String(Math.round(value))]);
+    }
+    function toggleMicMute() {
+        if (root.busy) return;
+        root.micMuted = !root.micMuted;
+        root.runAction(["mic-mute-toggle"]);
+    }
     function setSink(name) { root.runAction(["sink-set", name]); }
     function setSource(name) { root.runAction(["source-set", name]); }
 
-    function setBrightness(value) { root.runAction(["brightness", String(Math.round(value))]); }
-    function toggleTouchpad() { root.runAction(["touchpad-toggle"]); }
+    function setBrightness(value) {
+        root.brightness = Math.round(value);
+        root.runAction(["brightness", String(Math.round(value))]);
+    }
+    function toggleAirplane() {
+        if (root.busy) return;
+        const enabling = !root.airplaneMode;
+        root.airplaneMode = enabling;
+        if (enabling) {
+            root.wifiEnabled = false;
+            root.wifiSearching = false;
+            root.bluetoothPowered = false;
+            root.bluetoothSearching = false;
+        } else {
+            root.wifiSearching = true;
+            root.bluetoothSearching = true;
+        }
+        root.runAction(["airplane-toggle"]);
+    }
+    function setPowerProfile(profile) {
+        if (root.busy || !profile || profile === root.powerProfile) return;
+        root.powerProfile = profile;
+        root.runAction(["power-profile", profile]);
+    }
     function sessionAction(action) { root.runAction(["session", action]); }
     function runQuickAction(id) { root.runAction(["action", id]); }
 
@@ -296,6 +419,31 @@ Scope {
         }
     }
 
+    // Streaming watcher: audio events arrive via pactl subscribe, brightness
+    // from sysfs, and radio/power states on a short poll. It only runs while
+    // the panel is open so the idle shell stays quiet.
+    Process {
+        id: watchProcess
+        command: Commands.helperCommand(["live-watch"])
+        running: false
+        stdout: SplitParser {
+            onRead: data => root.applyLiveLine(data)
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (root.visible) watchRestart.restart();
+        }
+    }
+
+    Timer {
+        id: watchRestart
+        interval: 500
+        repeat: false
+        onTriggered: {
+            if (root.visible && !watchProcess.running)
+                watchProcess.running = true;
+        }
+    }
+
     Process {
         id: actionProcess
         command: ["true"]
@@ -305,26 +453,50 @@ Scope {
         stderr: StdioCollector { id: actionError }
         onExited: (exitCode, exitStatus) => {
             root.busy = false;
+            const label = actionProcess.lastLabel;
             const out = actionOutput.text.trim();
             const err = actionError.text.trim();
+            const liveLabels = ["audio-volume", "audio-mute-toggle",
+                "mic-volume", "mic-mute-toggle", "brightness", "power-profile"];
             if (exitStatus === 0 && exitCode === 0) {
                 // Successful toggles are reflected by the widgets themselves;
                 // keep the panel clear of transient "Option on/off" banners.
                 root.message = "";
                 root.messageIsError = false;
-                root.afterAction(actionProcess.lastLabel);
+                root.afterAction(label);
             } else {
                 root.message = err.length > 0 ? err : (out.length > 0 ? out : "Action failed");
                 root.messageIsError = true;
                 root.wifiSearching = false;
                 root.bluetoothSearching = false;
             }
-            root.refresh();
+            // Audio, brightness and power state arrive through the watcher;
+            // skipping the full snapshot keeps those clicks from churning
+            // every widget in the panel.
+            if (exitStatus !== 0 || exitCode !== 0 || liveLabels.indexOf(label) < 0)
+                root.refresh();
+        }
+    }
+
+    FileView {
+        id: restoreFile
+
+        path: root.restorePath
+        printErrors: false
+        onLoaded: root.restoreAfterRestart()
+
+        // qmllint disable unresolved-type
+        adapter: JsonAdapter {
+            id: restoreAdapter
+
+            property bool visible: false
+            property string page: "overview"
         }
     }
 
     Component.onCompleted: {
         // Prewarm the state cache so first open renders live values immediately.
+        Quickshell.execDetached(["mkdir", "-p", root.cacheDir]);
         root.refresh();
     }
 

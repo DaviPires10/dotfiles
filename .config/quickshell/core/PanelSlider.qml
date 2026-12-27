@@ -32,7 +32,6 @@ Item {
     }
 
     onValueChanged: if (!dragging) liveValue = value
-    onEnabledChanged: if (enabled && !dragging) liveValue = value
 
     implicitHeight: Theme.panelSliderHeight
     activeFocusOnTab: root.enabled

@@ -6,7 +6,6 @@
 set -u
 
 scr_dir="$(dirname "$(realpath "$0")")"
-keybind_file="${XDG_CONFIG_HOME:-$HOME/.config}/i3/keybinds.conf"
 
 shopt -s extglob
 
@@ -58,13 +57,126 @@ wifi_active_device() {
         awk -F: '$2 == "wifi" && $3 ~ /^connected/ { print $1; exit }'
 }
 
+emit_brightness_state() {
+    local brightness_val=""
+    brightness_val="$(timeout 2 brightnessctl -m 2>/dev/null |
+        awk -F, 'NR == 1 { gsub(/%/, "", $4); print $4 }')"
+    [[ "$brightness_val" =~ ^[0-9]+$ ]] || brightness_val=-1
+    printf 'brightness\t%s\n' "$brightness_val"
+}
+
+emit_airplane_state() {
+    local total=0 blocked=0 soft
+    while IFS= read -r soft; do
+        [[ -n "$soft" ]] || continue
+        total=$((total + 1))
+        [[ "$soft" == "blocked" ]] && blocked=$((blocked + 1))
+    done < <(timeout 2 rfkill -n -o SOFT 2>/dev/null)
+    local airplane=0
+    (( total > 0 && blocked == total )) && airplane=1
+    printf 'airplane\t%s\n' "$airplane"
+}
+
+power_profile_active() {
+    local raw
+    raw="$(timeout 2 busctl --system get-property net.hadess.PowerProfiles \
+        /net/hadess/PowerProfiles net.hadess.PowerProfiles ActiveProfile 2>/dev/null)"
+    if [[ "$raw" =~ s\ \"([^\"]+)\" ]]; then
+        printf '%s' "${BASH_REMATCH[1]}"
+        return
+    fi
+    if command -v powerprofilesctl >/dev/null 2>&1; then
+        timeout 2 powerprofilesctl get 2>/dev/null
+    fi
+}
+
+power_profiles_available() {
+    local raw profile out=""
+    raw="$(timeout 2 busctl --system get-property net.hadess.PowerProfiles \
+        /net/hadess/PowerProfiles net.hadess.PowerProfiles Profiles 2>/dev/null)"
+    if [[ -n "$raw" ]]; then
+        while IFS= read -r profile; do
+            [[ -n "$profile" ]] || continue
+            out+="${out:+,}$profile"
+        done < <(grep -oE '"Profile" s "[^"]+"' <<<"$raw" |
+            sed -E 's/.*s "([^"]+)"/\1/')
+    elif command -v powerprofilesctl >/dev/null 2>&1; then
+        out="$(timeout 2 powerprofilesctl list 2>/dev/null |
+            awk -F: '/^[ *] [a-z-]+:/ { gsub(/[ *]/, "", $1); printf "%s%s", sep, $1; sep="," }')"
+    fi
+    printf '%s' "$out"
+}
+
+emit_power_state() {
+    local active available
+    active="$(power_profile_active)"
+    available="$(power_profiles_available)"
+    printf 'power\t%s\t%s\n' "$(clean "$active")" "$(clean "$available")"
+}
+
+emit_audio_state() {
+    local default_sink default_source sink_vol source_vol
+    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0
+    local sink_json sink_desc="" source_desc="" sink_rows source_json name desc
+    local c_sink c_desc c_source c_default_sink c_sink_desc c_default_source c_source_desc
+
+    default_sink="$(pactl get-default-sink 2>/dev/null)"
+    default_source="$(pactl get-default-source 2>/dev/null)"
+
+    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0
+    sink_vol="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)"
+    if [[ -n "$sink_vol" ]]; then
+        vol_sink="$(awk '{ v = $2 * 100; printf "%d", v + 0.5 }' <<<"$sink_vol")"
+        [[ "$sink_vol" == *MUTED* ]] && muted_sink=1
+    fi
+    source_vol="$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)"
+    if [[ -n "$source_vol" ]]; then
+        vol_source="$(awk '{ v = $2 * 100; printf "%d", v + 0.5 }' <<<"$source_vol")"
+        [[ "$source_vol" == *MUTED* ]] && muted_source=1
+    fi
+
+    local sink_json sink_desc="" source_desc=""
+    sink_json="$(timeout 3 pactl -f json list sinks 2>/dev/null)"
+    if [[ -n "$sink_json" && -n "$default_sink" ]]; then
+        local sink_rows
+        sink_rows="$(jq -r --arg n "$default_sink" '.[] | select(.name == $n) | .description // ""' <<<"$sink_json" 2>/dev/null | head -n1)"
+        sink_desc="$sink_rows"
+        while IFS=$'\t' read -r name desc; do
+            [[ -n "$name" ]] || continue
+            cleanvar c_sink "$name"
+            cleanvar c_desc "$desc"
+            printf 'sink\t%s\t%s\t%s\n' "$c_sink" "$c_desc" \
+                "$([[ "$name" == "$default_sink" ]] && echo 1 || echo 0)"
+        done < <(jq -r '.[] | [.name, (.description // .name)] | @tsv' <<<"$sink_json" 2>/dev/null)
+    fi
+
+    local source_json
+    source_json="$(timeout 3 pactl -f json list sources 2>/dev/null)"
+    if [[ -n "$source_json" && -n "$default_source" ]]; then
+        source_desc="$(jq -r --arg n "$default_source" '.[] | select(.name == $n) | .description // ""' <<<"$source_json" 2>/dev/null | head -n1)"
+        while IFS=$'\t' read -r name desc; do
+            [[ -n "$name" ]] || continue
+            [[ "$name" == *.monitor ]] && continue
+            cleanvar c_source "$name"
+            cleanvar c_desc "$desc"
+            printf 'source\t%s\t%s\t%s\n' "$c_source" "$c_desc" \
+                "$([[ "$name" == "$default_source" ]] && echo 1 || echo 0)"
+        done < <(jq -r '.[] | select(.properties["device.class"] != "monitor") | [.name, (.description // .name)] | @tsv' <<<"$source_json" 2>/dev/null)
+    fi
+
+    cleanvar c_default_sink "$default_sink"
+    cleanvar c_sink_desc "$sink_desc"
+    cleanvar c_default_source "$default_source"
+    cleanvar c_source_desc "$source_desc"
+    printf 'audio\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$c_default_sink" "$c_sink_desc"
+    printf 'mic\t%s\t%s\t%s\t%s\n' "$vol_source" "$muted_source" "$c_default_source" "$c_source_desc"
+
+}
+
 cmd_snapshot() {
     local wifi_on=0 wifi_ssid="" wifi_dev="" line inuse ssid signal security
     local bt_power="no" bt_disc="no"
-    local default_sink default_source sink_vol source_vol
-    local brightness_val="" touchpad_enabled=0
-    local c_wifi_ssid c_wifi_dev c_ssid c_security c_name c_sink c_desc c_source
-    local c_default_sink c_sink_desc c_default_source c_source_desc c_key c_desc_txt c_host c_user
+    local c_wifi_ssid c_wifi_dev c_ssid c_security c_name c_key c_desc_txt c_host c_user
     local c_bt_name
 
     # --- Wi-Fi ---
@@ -156,116 +268,16 @@ cmd_snapshot() {
     done < <(timeout 3 bluetoothctl devices 2>/dev/null)
 
     # --- Audio ---
-    default_sink="$(pactl get-default-sink 2>/dev/null)"
-    default_source="$(pactl get-default-source 2>/dev/null)"
-
-    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0
-    sink_vol="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)"
-    if [[ -n "$sink_vol" ]]; then
-        vol_sink="$(awk '{ v = $2 * 100; printf "%d", v + 0.5 }' <<<"$sink_vol")"
-        [[ "$sink_vol" == *MUTED* ]] && muted_sink=1
-    fi
-    source_vol="$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)"
-    if [[ -n "$source_vol" ]]; then
-        vol_source="$(awk '{ v = $2 * 100; printf "%d", v + 0.5 }' <<<"$source_vol")"
-        [[ "$source_vol" == *MUTED* ]] && muted_source=1
-    fi
-
-    local sink_json sink_desc="" source_desc=""
-    sink_json="$(timeout 3 pactl -f json list sinks 2>/dev/null)"
-    if [[ -n "$sink_json" && -n "$default_sink" ]]; then
-        local sink_rows
-        sink_rows="$(jq -r --arg n "$default_sink" '.[] | select(.name == $n) | .description // ""' <<<"$sink_json" 2>/dev/null | head -n1)"
-        sink_desc="$sink_rows"
-        while IFS=$'\t' read -r name desc; do
-            [[ -n "$name" ]] || continue
-            cleanvar c_sink "$name"
-            cleanvar c_desc "$desc"
-            printf 'sink\t%s\t%s\t%s\n' "$c_sink" "$c_desc" \
-                "$([[ "$name" == "$default_sink" ]] && echo 1 || echo 0)"
-        done < <(jq -r '.[] | [.name, (.description // .name)] | @tsv' <<<"$sink_json" 2>/dev/null)
-    fi
-
-    local source_json
-    source_json="$(timeout 3 pactl -f json list sources 2>/dev/null)"
-    if [[ -n "$source_json" && -n "$default_source" ]]; then
-        source_desc="$(jq -r --arg n "$default_source" '.[] | select(.name == $n) | .description // ""' <<<"$source_json" 2>/dev/null | head -n1)"
-        while IFS=$'\t' read -r name desc; do
-            [[ -n "$name" ]] || continue
-            [[ "$name" == *.monitor ]] && continue
-            cleanvar c_source "$name"
-            cleanvar c_desc "$desc"
-            printf 'source\t%s\t%s\t%s\n' "$c_source" "$c_desc" \
-                "$([[ "$name" == "$default_source" ]] && echo 1 || echo 0)"
-        done < <(jq -r '.[] | select(.properties["device.class"] != "monitor") | [.name, (.description // .name)] | @tsv' <<<"$source_json" 2>/dev/null)
-    fi
-
-    cleanvar c_default_sink "$default_sink"
-    cleanvar c_sink_desc "$sink_desc"
-    cleanvar c_default_source "$default_source"
-    cleanvar c_source_desc "$source_desc"
-    printf 'audio\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$c_default_sink" "$c_sink_desc"
-    printf 'mic\t%s\t%s\t%s\t%s\n' "$vol_source" "$muted_source" "$c_default_source" "$c_source_desc"
+    emit_audio_state
 
     # --- Brightness ---
-    brightness_val="$(timeout 2 brightnessctl -m 2>/dev/null |
-        awk -F, 'NR == 1 { gsub(/%/, "", $4); print $4 }')"
-    [[ "$brightness_val" =~ ^[0-9]+$ ]] || brightness_val=-1
-    printf 'brightness\t%s\n' "$brightness_val"
+    emit_brightness_state
 
-    # --- Touchpad ---
-    local tp_line tp_id
-    tp_line="$(xinput list --short 2>/dev/null | grep -i touchpad | head -n1)"
-    tp_id="$(grep -oE 'id=[0-9]+' <<<"$tp_line" | cut -d= -f2)"
-    if [[ -n "$tp_id" ]]; then
-        local enabled
-        enabled="$(xinput list-props "$tp_id" 2>/dev/null |
-            awk -F: '/Device Enabled/ { gsub(/[[:space:]]/, "", $2); print $2; exit }')"
-        [[ "$enabled" == "1" ]] && touchpad_enabled=1
-    fi
-    printf 'touchpad\t%s\n' "$touchpad_enabled"
+    # --- Airplane mode ---
+    emit_airplane_state
 
-    # --- Keybinds ---
-    if [[ -r "$keybind_file" ]]; then
-        while IFS= read -r line; do
-            [[ "$line" == bindsym\ * || "$line" == bindcode\ * ]] || continue
-            line="${line//$'\t'/ }"
-            local rest="${line#* }" desc="" key cmd next after first_after
-            if [[ "$rest" == *" #"* ]]; then
-                desc="${rest#* #}"
-                rest="${rest%% #*}"
-            fi
-            while [[ "$rest" == -* ]]; do
-                rest="${rest#* }"
-            done
-            key="${rest%% *}"
-            rest="${rest#* }"
-            # Some live binds separate the modifier combo and key with a space
-            # (for example "$mod+Shift W exec ..."); fold it back for display.
-            next="${rest%% *}"
-            if [[ "$next" =~ ^[A-Za-z0-9]$ ]]; then
-                after="${rest#* }"
-                first_after="${after%% *}"
-                case "$first_after" in
-                exec | focus | workspace | move | kill | reload | restart | fullscreen | floating | layout | resize | split | border | exit | bar | mode | scratchpad | mark | unmark | rename | nop)
-                    key="$key+$next"
-                    rest="$after"
-                    ;;
-                esac
-            fi
-            cmd="$rest"
-            [[ -n "$key" ]] || continue
-            [[ "$line" == bindcode* ]] && key="code $key"
-            key="${key//\$mod/Super}"
-            key="${key//\$alt/Alt}"
-            cleanvar c_desc_txt "$desc"
-            if [[ -z "$c_desc_txt" ]]; then
-                cleanvar c_desc_txt "$cmd"
-            fi
-            cleanvar c_key "$key"
-            printf 'keybind\t%s\t%s\n' "$c_key" "$c_desc_txt"
-        done < "$keybind_file"
-    fi
+    # --- Power profile ---
+    emit_power_state
 
     local host_raw user_raw
     host_raw="$(uname -n 2>/dev/null)"
@@ -273,6 +285,279 @@ cmd_snapshot() {
     cleanvar c_host "$host_raw"
     cleanvar c_user "$user_raw"
     printf 'host\t%s\t%s\n' "$c_host" "$c_user"
+}
+
+cmd_live_snapshot() {
+    emit_audio_state
+    emit_brightness_state
+    emit_power_state
+}
+
+cmd_power_profile() {
+    local profile="${1:-}"
+    case "$profile" in
+    performance | balanced | power-saver) ;;
+    *) fail "unknown power profile: ${profile:-missing}" ;;
+    esac
+    if timeout 3 busctl --system set-property net.hadess.PowerProfiles \
+        /net/hadess/PowerProfiles net.hadess.PowerProfiles ActiveProfile s "$profile" \
+        >/dev/null 2>&1; then
+        ok "Power profile set"
+        return
+    fi
+    if command -v powerprofilesctl >/dev/null 2>&1 &&
+        timeout 3 powerprofilesctl set "$profile" >/dev/null 2>&1; then
+        ok "Power profile set"
+        return
+    fi
+    fail "could not set power profile to $profile"
+}
+
+cmd_live_watch() {
+    command -v python3 >/dev/null 2>&1 || return 1
+    exec python3 - <<'PY'
+import ctypes
+import glob
+import json
+import os
+import queue
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+pactl_proc = None
+
+
+def bye(_signum, _frame):
+    try:
+        if pactl_proc is not None:
+            pactl_proc.terminate()
+    except Exception:
+        pass
+    os._exit(0)
+
+
+signal.signal(signal.SIGTERM, bye)
+signal.signal(signal.SIGINT, bye)
+ctypes.CDLL(None).prctl(1, signal.SIGTERM)
+if os.getppid() == 1:
+    os._exit(0)
+
+
+def emit(*fields):
+    text = []
+    for field in fields:
+        text.append(str(field).replace("\t", " ").replace("\n", " ").replace("\r", " "))
+    try:
+        sys.stdout.write("\t".join(text) + "\n")
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os._exit(0)
+
+
+def run(cmd, timeout=2.0):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+    except Exception:
+        return ""
+
+
+def channel_volume(volume):
+    if not isinstance(volume, dict) or not volume:
+        return 0
+    first = next(iter(volume.values()))
+    try:
+        return int(round(first.get("value", 0) * 100 / 65536.0))
+    except Exception:
+        return 0
+
+
+def read_audio():
+    info = {}
+    try:
+        raw = run(["pactl", "-f", "json", "info"])
+        if raw:
+            info = json.loads(raw)
+    except Exception:
+        info = {}
+    default_sink = info.get("default_sink_name", "") or ""
+    default_source = info.get("default_source_name", "") or ""
+    try:
+        sinks = json.loads(run(["pactl", "-f", "json", "list", "sinks"]) or "[]")
+    except Exception:
+        sinks = []
+    try:
+        sources = json.loads(run(["pactl", "-f", "json", "list", "sources"]) or "[]")
+    except Exception:
+        sources = []
+    sink = next((item for item in sinks if item.get("name") == default_sink), None) or {}
+    source = next((item for item in sources if item.get("name") == default_source), None) or {}
+    return (
+        channel_volume(sink.get("volume")),
+        1 if sink.get("mute") else 0,
+        default_sink,
+        sink.get("description") or default_sink,
+        channel_volume(source.get("volume")),
+        1 if source.get("mute") else 0,
+        default_source,
+        source.get("description") or default_source,
+    )
+
+
+def emit_audio(state, last):
+    if state == last:
+        return last
+    out_vol, out_mute, sink, sink_desc, mic_vol, mic_mute, source, source_desc = state
+    emit("audio", out_vol, out_mute, sink, sink_desc)
+    emit("mic", mic_vol, mic_mute, source, source_desc)
+    return state
+
+
+def find_backlight():
+    for base in sorted(glob.glob("/sys/class/backlight/*")):
+        path = os.path.join(base, "brightness")
+        max_path = os.path.join(base, "max_brightness")
+        try:
+            with open(path) as handle:
+                int(handle.read().strip())
+            with open(max_path) as handle:
+                if int(handle.read().strip()) > 0:
+                    return (path, max_path)
+        except Exception:
+            continue
+    return None
+
+
+def read_brightness(paths):
+    if not paths:
+        return None
+    try:
+        with open(paths[0]) as handle:
+            current = int(handle.read().strip())
+        with open(paths[1]) as handle:
+            maximum = int(handle.read().strip())
+        if maximum <= 0:
+            return None
+        return max(0, min(100, int(round(current * 100.0 / maximum))))
+    except Exception:
+        return None
+
+
+bt_adapters = sorted(glob.glob("/sys/class/bluetooth/hci*"))
+bt_path = "/org/bluez/" + os.path.basename(bt_adapters[0]) if bt_adapters else ""
+
+
+def bluez_bool(prop):
+    if not bt_path:
+        return False
+    raw = run(["busctl", "--system", "get-property", "org.bluez", bt_path,
+               "org.bluez.Adapter1", prop], timeout=1.0).strip()
+    return raw.endswith("true")
+
+
+def read_radio(prev_wifi_on):
+    raw = run(["busctl", "--system", "get-property", "org.freedesktop.NetworkManager",
+               "/org/freedesktop/NetworkManager",
+               "org.freedesktop.NetworkManager", "WirelessEnabled"], timeout=1.5).strip()
+    if raw.endswith("true"):
+        wifi_on = 1
+    elif raw.endswith("false"):
+        wifi_on = 0
+    else:
+        wifi_on = prev_wifi_on
+    dev = ""
+    ssid = ""
+    status = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"],
+                 timeout=1.5)
+    for line in status.splitlines():
+        parts = line.split(":")
+        if len(parts) < 4 or parts[1] != "wifi":
+            continue
+        dev = parts[0]
+        if parts[2].startswith("connected") and parts[3]:
+            ssid = parts[3]
+        break
+    bt_on = 1 if bluez_bool("Powered") else 0
+    bt_disc = 1 if bluez_bool("Discovering") else 0
+    soft = run(["rfkill", "-n", "-o", "SOFT"], timeout=1.0).split()
+    airplane = 1 if soft and all(state == "blocked" for state in soft) else 0
+    power_raw = run(["busctl", "--system", "get-property", "net.hadess.PowerProfiles",
+                     "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles",
+                     "ActiveProfile"], timeout=1.0).strip()
+    power = ""
+    if power_raw.startswith('s "') and power_raw.endswith('"'):
+        power = power_raw[3:-1]
+    return (wifi_on, ssid, dev, bt_on, bt_disc, airplane, power)
+
+
+def audio_reader():
+    global pactl_proc
+    while True:
+        try:
+            proc = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, text=True)
+            pactl_proc = proc
+            if proc.stdout is None:
+                time.sleep(1.0)
+                continue
+            for line in proc.stdout:
+                if line.startswith("Event") and (
+                        "on sink" in line or "on source" in line or "on server" in line):
+                    audio_events.put_nowait("audio")
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+        time.sleep(1.0)
+
+
+audio_events = queue.Queue()
+threading.Thread(target=audio_reader, daemon=True).start()
+
+backlight = find_backlight()
+last_audio = emit_audio(read_audio(), None)
+last_brightness = read_brightness(backlight)
+if last_brightness is not None:
+    emit("brightness", last_brightness)
+
+last_radio = None
+radio_interval = 0.4
+next_radio = time.monotonic()
+while True:
+    got_audio = False
+    while not audio_events.empty():
+        try:
+            audio_events.get_nowait()
+            got_audio = True
+        except queue.Empty:
+            break
+    if got_audio:
+        last_audio = emit_audio(read_audio(), last_audio)
+
+    brightness = read_brightness(backlight)
+    if brightness is not None and brightness != last_brightness:
+        emit("brightness", brightness)
+        last_brightness = brightness
+
+    now = time.monotonic()
+    if now >= next_radio:
+        next_radio = now + radio_interval
+        prev_wifi = last_radio[0] if last_radio else 0
+        state = read_radio(prev_wifi)
+        if state != last_radio:
+            if last_radio is None or state[:3] != last_radio[:3]:
+                emit("wifi", state[0], state[1], state[2])
+            if last_radio is None or state[3:5] != last_radio[3:5]:
+                emit("bluetooth", state[3], state[4])
+            if last_radio is None or state[5] != last_radio[5]:
+                emit("airplane", state[5])
+            if last_radio is None or state[6] != last_radio[6]:
+                emit("power", state[6])
+            last_radio = state
+
+    time.sleep(0.04)
+PY
 }
 
 # --- Wi-Fi actions ---
@@ -458,7 +743,7 @@ cmd_source_set() {
     ok "Input device set"
 }
 
-# --- Brightness / touchpad ---
+# --- Brightness / touchpad / airplane ---
 
 cmd_brightness() {
     local v
@@ -490,6 +775,24 @@ cmd_touchpad_toggle() {
     fi
 }
 
+
+cmd_airplane_toggle() {
+    command -v rfkill >/dev/null 2>&1 || fail "rfkill is not installed"
+    local total=0 blocked=0 soft
+    while IFS= read -r soft; do
+        [[ -n "$soft" ]] || continue
+        total=$((total + 1))
+        [[ "$soft" == "blocked" ]] && blocked=$((blocked + 1))
+    done < <(rfkill -n -o SOFT 2>/dev/null)
+    if (( total > 0 && blocked == total )); then
+        rfkill unblock all 2>/dev/null || fail "could not disable airplane mode"
+        ok "Airplane mode off"
+    else
+        rfkill block all 2>/dev/null || fail "could not enable airplane mode"
+        ok "Airplane mode on"
+    fi
+}
+
 # --- Session ---
 
 cmd_session() {
@@ -510,6 +813,10 @@ cmd_session() {
     suspend)
         timeout 5 systemctl --no-block suspend >/dev/null 2>&1 || fail "sleep request was denied"
         ok "Suspending"
+        ;;
+    hibernate)
+        timeout 5 systemctl --no-block hibernate >/dev/null 2>&1 || fail "hibernate request was denied"
+        ok "Hibernating"
         ;;
     reboot)
         timeout 5 systemctl --no-block reboot >/dev/null 2>&1 || fail "reboot request was denied"
@@ -549,7 +856,26 @@ cmd_action() {
         ok "Restarting picom"
         ;;
     restart-quickshell)
-        launch_detached sh -c 'sleep 0.4; pkill -x quickshell 2>/dev/null || true; sleep 0.8; pkill -9 -x quickshell 2>/dev/null || true; exec env QS_NO_RELOAD_POPUP=1 quickshell -p "$HOME/.config/quickshell/shell.qml"'
+        local qs_bin qs_log
+        qs_bin="$(command -v quickshell 2>/dev/null || true)"
+        [[ -n "$qs_bin" ]] || fail "quickshell is not installed"
+        qs_log="${TMPDIR:-/tmp}/opencode/qs-run.log"
+        mkdir -p "$(dirname "$qs_log")" 2>/dev/null || true
+        # A child helper dies with the running shell, so the relaunch runs
+        # from a detached session that waits for the old process to exit.
+        setsid sh -c '
+            sleep 0.4
+            pkill -x quickshell 2>/dev/null || true
+            # Zombies still match pgrep; wait only on live instances.
+            for _ in $(seq 1 25); do
+                ps -eo comm=,stat= | awk '\''$1 == "quickshell" && $2 !~ /^Z/ { found = 1 } END { exit !found }'\'' || break
+                sleep 0.1
+            done
+            pkill -9 -x quickshell 2>/dev/null || true
+            sleep 0.2
+            exec env QS_NO_RELOAD_POPUP=1 "$1" -p "$HOME/.config/quickshell/shell.qml"
+        ' sh "$qs_bin" >"$qs_log" 2>&1 </dev/null &
+        disown 2>/dev/null || true
         ok "Restarting Quickshell"
         ;;
     reload-wallpaper)
@@ -698,8 +1024,10 @@ cmd_watch_popup() {
     local px="${3:-0}" py="${4:-0}" pw="${5:-0}" ph="${6:-0}"
     command -v python3 >/dev/null 2>&1 || return 0
     exec python3 - "$target" "$method" "$px" "$py" "$pw" "$ph" <<'PY'
+import ctypes
 import os
 import queue
+import signal
 import subprocess
 import sys
 import threading
@@ -707,6 +1035,10 @@ import threading
 from Xlib import X, XK, display
 from Xlib.ext import record
 from Xlib.protocol import rq
+
+ctypes.CDLL(None).prctl(1, signal.SIGTERM)
+if os.getppid() == 1:
+    os._exit(0)
 
 target, method = sys.argv[1], sys.argv[2]
 px, py, pw, ph = (int(value) for value in sys.argv[3:7])
@@ -785,13 +1117,14 @@ PY
 usage() {
     cat >&2 <<'EOF'
 usage: quickshell-controlcenter.sh <command> [args]
-  snapshot
+  snapshot | live-snapshot | live-watch
   wifi-toggle | wifi-rescan | wifi-connect <ssid> [password] | wifi-disconnect
   bt-toggle | bt-scan | bt-connect <mac> | bt-disconnect <mac> | bt-pair <mac>
   audio-volume <0-100> | audio-mute-toggle | mic-volume <0-100> | mic-mute-toggle
   sink-set <name> | source-set <name>
-  brightness <0-100> | touchpad-toggle
-  session lock|logout|suspend|reboot|shutdown
+  brightness <0-100> | touchpad-toggle | airplane-toggle
+  power-profile performance|balanced|power-saver
+  session lock|logout|suspend|hibernate|reboot|shutdown
   action reload-i3|restart-polybar|reload-wallpaper|next-wallpaper|wallpaper-picker|polybar-style
   focus-popup | focus-outside | restore-focus
   watch-popup <ipc-target> <ipc-method> [x y width height]
@@ -803,6 +1136,8 @@ command="${1:-}"
 case "$command" in
 "" | -h | --help) usage; exit 1 ;;
 snapshot) cmd_snapshot ;;
+live-snapshot) cmd_live_snapshot ;;
+live-watch) cmd_live_watch ;;
 wifi-toggle) cmd_wifi_toggle ;;
 wifi-rescan) cmd_wifi_rescan ;;
 wifi-connect) cmd_wifi_connect "$@" ;;
@@ -819,7 +1154,9 @@ mic-mute-toggle) cmd_mic_mute_toggle ;;
 sink-set) cmd_sink_set "${1:-}" ;;
 source-set) cmd_source_set "${1:-}" ;;
 brightness) cmd_brightness "${1:-}" ;;
+power-profile) cmd_power_profile "${1:-}" ;;
 touchpad-toggle) cmd_touchpad_toggle ;;
+airplane-toggle) cmd_airplane_toggle ;;
 session) cmd_session "${1:-}" ;;
 action) cmd_action "${1:-}" ;;
 focus-popup) cmd_focus_popup ;;
