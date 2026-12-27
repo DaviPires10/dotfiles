@@ -78,6 +78,6 @@ if [[ -n "${rofiSel}" ]]; then
     done
     if [[ -n "${setWall}" ]]; then
         "${scrDir}/wallpaper.sh" -s "${setWall}"
-        notify-send -a "t1" -i "${thmbDir}/$(set_hash "${setWall}").sqre" " ${rofiSel}"
+        notify-send -a "Wallpaper" -i "${thmbDir}/$(set_hash "${setWall}").sqre" "Wallpaper set: ${rofiSel}"
     fi
 fi
