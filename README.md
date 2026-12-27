@@ -20,6 +20,40 @@ cp -a .xprofile .zshrc .zshenv ~/
 
 The scripts create `~/.cache/dcol` and its subdirectories on demand.
 
+## Arch Linux requirements
+
+Official repositories:
+
+```bash
+sudo pacman -S --needed base-devel git \
+  i3-wm polybar rofi picom kitty quickshell autotiling-rs flameshot \
+  xfce4-screensaver mate-polkit polkit cliphist xwallpaper xsettingsd \
+  qt6ct udiskie transmission-cli playerctl brightnessctl \
+  networkmanager bluez bluez-utils pipewire pipewire-pulse wireplumber libpulse \
+  xdotool xorg-xrandr xorg-xkill jq imagemagick ffmpeg ffmpegthumbnailer \
+  sqlite bat mpv mpv-mpris unzip curl xclip libnotify xdg-utils \
+  python gcc clang binutils \
+  zsh oh-my-zsh-git zsh-autosuggestions zsh-syntax-highlighting \
+  fzf zoxide eza fd ripgrep calc \
+  ttf-firacode-nerd ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji \
+  yazi fastfetch gitui glow thunar htop zed
+```
+
+From the AUR:
+
+```bash
+paru -S --needed zen-browser-bin omikuji-bin
+```
+
+Additional packages and notes:
+
+- `clipmenud` is launched as `clipmenud --watch cliphist store`. The `--watch` option comes from an adapted clipmenu build, not upstream `clipmenu-git`. Build and install it from the clipmenu fork in `../clipmenu` with `make && sudo make install`.
+- `oh-my-zsh-git` installs to `/usr/share/oh-my-zsh`, which `.zshrc` expects.
+- `swww` is only used by the Wayland branch of `wallpaper.sh`; the X11 branch uses `xwallpaper`.
+- `gvfs` is needed for the remote mounts defined in `.config/yazi/vfs.toml`.
+- Keybinds reference `xcolor`, `coomer`, and `omikuji`; remove or change those binds if the tools are not installed.
+- The `DJ-FOX-C` cursor theme is set in `.xprofile` and is not packaged here.
+
 ## Exclusions
 
 Heavy application data, browser profiles, game saves, logs, caches, and credential
