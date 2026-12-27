@@ -28,3 +28,10 @@ stores were not collected. Configuration-only files from small apps are included
 Script options (`rofiStyle`, `rofiScale`, wallpaper path, dcol curve, etc.) live at
 the top of `.local/share/bin/globalcontrol.sh`. The dcol templates live beside
 the configs they drive: `.config/polybar/polybar.dcol` and `.config/rofi/rofi.dcol`.
+
+## Inspiration
+
+- [JaKooLit Hyprland-Dots](https://github.com/JaKooLit/Hyprland-Dots)
+- [HyDE](https://github.com/HyDE-Project/HyDE)
+- [Chris Titus dotfiles](https://github.com/ChrisTitusTech/dwm-titus) and [hyprland-titus](https://github.com/ChrisTitusTech/hyprland-titus)
+- [SwayNotificationCenter](https://github.com/ErikReider/SwayNotificationCenter)
