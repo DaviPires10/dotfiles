@@ -1055,11 +1055,18 @@ cmd_watch_popup() {
     if [[ -r "$src" ]]; then
         if [[ ! -x "$bin" || "$src" -nt "$bin" ]]; then
             mkdir -p "$cache_dir" 2>/dev/null || true
-            for compiler in cc gcc; do
+            for compiler in clang cc gcc; do
                 command -v "$compiler" >/dev/null 2>&1 || continue
-                if "$compiler" -O2 -s -o "$bin.tmp.$$" "$src" -lX11 -lXtst \
-                        2>/dev/null && mv -f "$bin.tmp.$$" "$bin"; then
-                    break
+                if "$compiler" -O2 -s -fno-ident -fno-asynchronous-unwind-tables \
+                        -fno-unwind-tables -ffunction-sections -fdata-sections \
+                        -Wl,--gc-sections -o "$bin.tmp.$$" "$src" -lX11 -lXtst \
+                        2>/dev/null; then
+                    if command -v strip >/dev/null 2>&1; then
+                        strip --strip-all "$bin.tmp.$$" 2>/dev/null || true
+                    fi
+                    if mv -f "$bin.tmp.$$" "$bin"; then
+                        break
+                    fi
                 fi
                 rm -f "$bin.tmp.$$" 2>/dev/null || true
             done
