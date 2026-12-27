@@ -43,7 +43,7 @@ ColumnLayout {
     }
 
     Layout.fillWidth: true
-    spacing: Theme.spacingSm
+    spacing: Theme.spacingMd
 
     RowLayout {
         Layout.fillWidth: true
@@ -81,7 +81,7 @@ ColumnLayout {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 2
+            spacing: Theme.spacingSm
 
             Text {
                 Layout.fillWidth: true
@@ -104,7 +104,7 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: Theme.spacingXs
+                spacing: Theme.spacingSm
 
                 ShellButton {
                     label: ""
