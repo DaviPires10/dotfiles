@@ -15,16 +15,14 @@ Rectangle {
     implicitWidth: Theme.notificationAvatarSize
     implicitHeight: Theme.notificationAvatarSize
     radius: Theme.smallRadius
-    color: Theme.controlNormalFill
-    border.color: Theme.controlNormalBorder
-    border.width: Theme.controlBorderWidth
+    color: Theme.transparent
     clip: true
 
     Image {
         id: primaryImage
 
         anchors.fill: parent
-        anchors.margins: root.usingNotificationImage ? 0 : Theme.scaledSize(5)
+        anchors.margins: root.usingNotificationImage ? 0 : Theme.scaledSize(2)
         source: root.primarySource
         fillMode: root.usingNotificationImage ? Image.PreserveAspectCrop : Image.PreserveAspectFit
         asynchronous: true
@@ -35,7 +33,7 @@ Rectangle {
 
     Image {
         anchors.fill: parent
-        anchors.margins: Theme.scaledSize(5)
+        anchors.margins: Theme.scaledSize(2)
         source: root.fallbackSource
         fillMode: Image.PreserveAspectFit
         asynchronous: true

@@ -280,7 +280,7 @@ Singleton {
     readonly property int popupRadius: 0
     readonly property int notificationRadius: scaledSize(10)
     readonly property int notificationCardRadius: scaledSize(8)
-    readonly property int notificationAvatarSize: scaledSize(42)
+    readonly property int notificationAvatarSize: scaledSize(46)
     readonly property int panelHeroIconSize: scaledSize(32)
     readonly property real panelMetaLetterSpacing: 1.2 * fontScale
     readonly property int panelSliderHeight: scaledSize(32)
