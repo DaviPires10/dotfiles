@@ -277,7 +277,7 @@ Singleton {
     readonly property int controlRadius: scaledSize(6)
     readonly property int menuHeaderHeight: scaledSize(26)
     readonly property int popupPadding: spacingHuge
-    readonly property int popupRadius: 0
+    readonly property int popupRadius: notificationRadius
     readonly property int notificationRadius: scaledSize(10)
     readonly property int notificationCardRadius: scaledSize(8)
     readonly property int notificationAvatarSize: scaledSize(46)
