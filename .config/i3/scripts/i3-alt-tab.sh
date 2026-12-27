@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cycle focus across all normal i3 windows, including other workspaces.
+# Cycle focus between normal windows on the focused workspace.
 # Exits fullscreen on the current window before moving focus so Alt+Tab works
 # from fullscreen applications too.
 
@@ -13,24 +13,20 @@ next | prev) ;;
 esac
 
 tree="$(i3-msg -t get_tree)"
-
-mapfile -t entries < <(jq -r '
-    [
-        .. | objects | select(.type == "workspace" and .name != "__i3_scratch") |
-        . as $ws |
-        ($ws | .. | objects | select(.type == "con" and .window != null)) |
-        [.window, ($ws.name // "")] | @tsv
-    ] | .[]
-' <<<"${tree}")
-
-if ((${#entries[@]} == 0)); then
+workspace="$(i3-msg -t get_workspaces | jq -r 'first(.[] | select(.focused == true) | .name) // empty')"
+if [[ -z "${workspace}" ]]; then
     exit 0
 fi
 
-windows=()
-for entry in "${entries[@]}"; do
-    windows+=("${entry%%$'\t'*}")
-done
+mapfile -t windows < <(jq -r --arg ws "${workspace}" '
+    .. | objects | select(.type == "workspace" and .name == $ws) |
+    .. | objects | select(.type == "con" and .window != null) |
+    .window
+' <<<"${tree}")
+
+if ((${#windows[@]} == 0)); then
+    exit 0
+fi
 
 read -r focused_win fullscreen < <(jq -r '
     [.. | objects | select(.focused == true and .window != null) | [.window, (.fullscreen_mode // 0)]]
