@@ -201,6 +201,18 @@ ClickAwayPopup {
         else root.controlCenterModel.connectWifi(ssid, password);
     }
 
+    function commitSlider(slider, value, kind) {
+        if (root.controlCenterModel.busy) {
+            slider.liveValue = slider.value;
+            return;
+        }
+        switch (kind) {
+        case "volume": root.controlCenterModel.setVolume(value); break;
+        case "mic": root.controlCenterModel.setMicVolume(value); break;
+        case "brightness": root.controlCenterModel.setBrightness(value); break;
+        }
+    }
+
     function launchPicker(id) {
         if (root.controlCenterModel.busy) return;
         root.controlCenterModel.close();
@@ -208,6 +220,7 @@ ClickAwayPopup {
     }
 
     function runSession(action) {
+        if (root.controlCenterModel.busy) return;
         if (action === "lock" || action === "suspend" || action === "hibernate") {
             root.armedAction = "";
             root.controlCenterModel.sessionAction(action);
@@ -636,6 +649,8 @@ ClickAwayPopup {
                         }
 
                         PanelSlider {
+                            id: volumeSlider
+
                             Layout.fillWidth: true
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
@@ -644,7 +659,7 @@ ClickAwayPopup {
                             maximum: 100
                             step: 5
                             muted: root.controlCenterModel.volumeMuted
-                            onValueCommitted: value => root.controlCenterModel.setVolume(value)
+                            onValueCommitted: value => root.commitSlider(volumeSlider, value, "volume")
                         }
 
                         PanelSeparator {
@@ -687,6 +702,8 @@ ClickAwayPopup {
                         }
 
                         PanelSlider {
+                            id: micSlider
+
                             Layout.fillWidth: true
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
@@ -695,7 +712,7 @@ ClickAwayPopup {
                             maximum: 100
                             step: 5
                             muted: root.controlCenterModel.micMuted
-                            onValueCommitted: value => root.controlCenterModel.setMicVolume(value)
+                            onValueCommitted: value => root.commitSlider(micSlider, value, "mic")
                         }
 
                         PanelSeparator {
@@ -733,6 +750,8 @@ ClickAwayPopup {
                         }
 
                         PanelSlider {
+                            id: brightnessSlider
+
                             Layout.fillWidth: true
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
@@ -741,7 +760,7 @@ ClickAwayPopup {
                             minimum: 0
                             maximum: 100
                             step: 5
-                            onValueCommitted: value => root.controlCenterModel.setBrightness(value)
+                            onValueCommitted: value => root.commitSlider(brightnessSlider, value, "brightness")
                         }
                     }
 
@@ -1045,7 +1064,7 @@ ClickAwayPopup {
                             Rectangle {
                                 Layout.fillWidth: true
                                 visible: root.passwordSsid === networkDelegate.modelData.ssid
-                                implicitHeight: visible ? 42 : 0
+                                implicitHeight: visible ? 48 : 0
                                 radius: Theme.smallRadius
                                 color: Theme.surface
                                 border.color: Theme.borderStrong
@@ -1369,6 +1388,8 @@ ClickAwayPopup {
                         }
 
                         PanelSlider {
+                            id: audioVolumeSlider
+
                             Layout.fillWidth: true
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
@@ -1377,7 +1398,7 @@ ClickAwayPopup {
                             maximum: 100
                             step: 5
                             muted: root.controlCenterModel.volumeMuted
-                            onValueCommitted: value => root.controlCenterModel.setVolume(value)
+                            onValueCommitted: value => root.commitSlider(audioVolumeSlider, value, "volume")
                         }
 
                         PanelSeparator {
@@ -1456,6 +1477,8 @@ ClickAwayPopup {
                         }
 
                         PanelSlider {
+                            id: audioMicSlider
+
                             Layout.fillWidth: true
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
@@ -1464,7 +1487,7 @@ ClickAwayPopup {
                             maximum: 100
                             step: 5
                             muted: root.controlCenterModel.micMuted
-                            onValueCommitted: value => root.controlCenterModel.setMicVolume(value)
+                            onValueCommitted: value => root.commitSlider(audioMicSlider, value, "mic")
                         }
 
                         PanelSeparator {
