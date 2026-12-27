@@ -20,6 +20,7 @@ Singleton {
     readonly property string notifications: "\uf0f3"
     readonly property string network: "\uf1eb"
     readonly property string audio: "\uf025"
+    readonly property string headphones: "\uf025"
     readonly property string display: "\uf108"
     readonly property string session: "\uf007"
     readonly property string quickActions: "\uf0e7"

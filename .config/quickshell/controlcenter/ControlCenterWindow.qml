@@ -771,10 +771,13 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Audio"
-                            leadingLabel: Icons.audio
-                            detail: root.controlCenterModel.volumeMuted
-                                ? "Muted" : (root.controlCenterModel.sinkDescription.length > 0
-                                    ? root.controlCenterModel.sinkDescription : root.controlCenterModel.volume + "%")
+                            leadingLabel: root.controlCenterModel.sinkHeadphones
+                                ? Icons.headphones : Icons.audio
+                            detail: root.controlCenterModel.sinkHeadphones
+                                ? (root.controlCenterModel.volumeMuted ? "Headphones · Muted" : "Headphones")
+                                : (root.controlCenterModel.volumeMuted
+                                    ? "Muted" : (root.controlCenterModel.sinkDescription.length > 0
+                                        ? root.controlCenterModel.sinkDescription : root.controlCenterModel.volume + "%"))
                             navigates: true
                             onActivated: root.controlCenterModel.setPage("audio")
                         }
@@ -1235,15 +1238,18 @@ ClickAwayPopup {
                             IconText {
                                 Layout.alignment: Qt.AlignVCenter
                                 Layout.rightMargin: Theme.spacingSm
-                                text: Icons.speaker
+                                text: root.controlCenterModel.sinkHeadphones
+                                    ? Icons.headphones : Icons.speaker
                                 color: Theme.accent
                                 font.pixelSize: Theme.fontBodySmallSize
                             }
 
                             UiText {
                                 Layout.fillWidth: true
-                                text: root.controlCenterModel.sinkDescription.length > 0
-                                    ? root.controlCenterModel.sinkDescription : "Default output"
+                                text: root.controlCenterModel.sinkHeadphones
+                                    ? "Headphones"
+                                    : (root.controlCenterModel.sinkDescription.length > 0
+                                        ? root.controlCenterModel.sinkDescription : "Default output")
                                 font.pixelSize: Theme.fontBodySmallSize
                                 font.bold: true
                                 elide: Text.ElideRight
@@ -1293,8 +1299,10 @@ ClickAwayPopup {
 
                                 Layout.fillWidth: true
                                 visible: root.controlCenterModel.sinks.length > 1
-                                label: sinkRow.modelData.description
-                                leadingLabel: Icons.speaker
+                                label: sinkRow.modelData.headphones
+                                    ? "Headphones" : sinkRow.modelData.description
+                                leadingLabel: sinkRow.modelData.headphones
+                                    ? Icons.headphones : Icons.speaker
                                 detail: sinkRow.modelData.isDefault ? "Default" : ""
                                 active: sinkRow.modelData.isDefault
                                 enabled: !sinkRow.modelData.isDefault

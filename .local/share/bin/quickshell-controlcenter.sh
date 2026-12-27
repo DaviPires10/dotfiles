@@ -143,14 +143,13 @@ emit_power_state() {
 
 emit_audio_state() {
     local default_sink default_source sink_vol source_vol
-    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0
-    local sink_json sink_desc="" source_desc="" sink_rows source_json name desc
+    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0 headphone=0
+    local sink_json sink_desc="" source_desc="" source_json name desc hp
     local c_sink c_desc c_source c_default_sink c_sink_desc c_default_source c_source_desc
 
     default_sink="$(pactl get-default-sink 2>/dev/null)"
     default_source="$(pactl get-default-source 2>/dev/null)"
 
-    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0
     sink_vol="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)"
     if [[ -n "$sink_vol" ]]; then
         vol_sink="$(awk '{ v = $2 * 100; printf "%d", v + 0.5 }' <<<"$sink_vol")"
@@ -162,25 +161,44 @@ emit_audio_state() {
         [[ "$source_vol" == *MUTED* ]] && muted_source=1
     fi
 
-    local sink_json sink_desc="" source_desc=""
     sink_json="$(timeout 3 pactl -f json list sinks 2>/dev/null)"
     if [[ -n "$sink_json" && -n "$default_sink" ]]; then
-        local sink_rows
-        sink_rows="$(jq -r --arg n "$default_sink" '.[] | select(.name == $n) | .description // ""' <<<"$sink_json" 2>/dev/null | head -n1)"
-        sink_desc="$sink_rows"
-        while IFS=$'\t' read -r name desc; do
+        sink_desc="$(jq -r --arg n "$default_sink" \
+            'first(.[] | select(.name == $n)) // {} | .description // ""' \
+            <<<"$sink_json" 2>/dev/null | head -n1)"
+        headphone="$(jq -r --arg n "$default_sink" '
+            first(.[] | select(.name == $n)) // {} as $s
+            | (($s.active_port // "") as $ap
+               | (([$s.ports[]? | select(.name == $ap) | (.type // .description // "")] | first // "")
+                  + " " + (($s.properties["device.form_factor"]) // "") + " " + ($s.name // ""))
+               | ascii_downcase
+               | if test("headphone|headset") then 1 else 0 end)
+        ' <<<"$sink_json" 2>/dev/null | head -n1)"
+        [[ "$headphone" == "1" ]] || headphone=0
+        while IFS=$'\t' read -r name desc hp; do
             [[ -n "$name" ]] || continue
             cleanvar c_sink "$name"
             cleanvar c_desc "$desc"
-            printf 'sink\t%s\t%s\t%s\n' "$c_sink" "$c_desc" \
-                "$([[ "$name" == "$default_sink" ]] && echo 1 || echo 0)"
-        done < <(jq -r '.[] | [.name, (.description // .name)] | @tsv' <<<"$sink_json" 2>/dev/null)
+            printf 'sink\t%s\t%s\t%s\t%s\n' "$c_sink" "$c_desc" \
+                "$([[ "$name" == "$default_sink" ]] && echo 1 || echo 0)" \
+                "$([[ "$hp" == "true" ]] && echo 1 || echo 0)"
+        done < <(jq -r '
+            .[] | . as $s
+            | [ $s.name, ($s.description // $s.name),
+                (($s.active_port // "") as $ap
+                 | (([$s.ports[]? | select(.name == $ap) | (.type // .description // "")] | first // "")
+                    + " " + (($s.properties["device.form_factor"]) // "") + " " + ($s.name // ""))
+                 | ascii_downcase
+                 | test("headphone|headset"))
+              ] | @tsv
+        ' <<<"$sink_json" 2>/dev/null)
     fi
 
-    local source_json
     source_json="$(timeout 3 pactl -f json list sources 2>/dev/null)"
     if [[ -n "$source_json" && -n "$default_source" ]]; then
-        source_desc="$(jq -r --arg n "$default_source" '.[] | select(.name == $n) | .description // ""' <<<"$source_json" 2>/dev/null | head -n1)"
+        source_desc="$(jq -r --arg n "$default_source" \
+            'first(.[] | select(.name == $n)) // {} | .description // ""' \
+            <<<"$source_json" 2>/dev/null | head -n1)"
         while IFS=$'\t' read -r name desc; do
             [[ -n "$name" ]] || continue
             [[ "$name" == *.monitor ]] && continue
@@ -195,9 +213,8 @@ emit_audio_state() {
     cleanvar c_sink_desc "$sink_desc"
     cleanvar c_default_source "$default_source"
     cleanvar c_source_desc "$source_desc"
-    printf 'audio\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$c_default_sink" "$c_sink_desc"
+    printf 'audio\t%s\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$c_default_sink" "$c_sink_desc" "$headphone"
     printf 'mic\t%s\t%s\t%s\t%s\n' "$vol_source" "$muted_source" "$c_default_source" "$c_source_desc"
-
 }
 
 cmd_snapshot() {
@@ -421,11 +438,25 @@ def read_audio():
         sources = []
     sink = next((item for item in sinks if item.get("name") == default_sink), None) or {}
     source = next((item for item in sources if item.get("name") == default_source), None) or {}
+    def is_headphones(item):
+        active = item.get("active_port") or ""
+        parts = []
+        for port in item.get("ports") or []:
+            if port.get("name") == active:
+                parts.append(str(port.get("type") or ""))
+                parts.append(str(port.get("description") or ""))
+                break
+        props = item.get("properties") or {}
+        parts.append(str(props.get("device.form_factor") or ""))
+        parts.append(str(item.get("name") or ""))
+        text = " ".join(parts).lower()
+        return 1 if ("headphone" in text or "headset" in text) else 0
     return (
         channel_volume(sink.get("volume")),
         1 if sink.get("mute") else 0,
         default_sink,
         sink.get("description") or default_sink,
+        is_headphones(sink),
         channel_volume(source.get("volume")),
         1 if source.get("mute") else 0,
         default_source,
@@ -436,8 +467,8 @@ def read_audio():
 def emit_audio(state, last):
     if state == last:
         return last
-    out_vol, out_mute, sink, sink_desc, mic_vol, mic_mute, source, source_desc = state
-    emit("audio", out_vol, out_mute, sink, sink_desc)
+    out_vol, out_mute, sink, sink_desc, headphone, mic_vol, mic_mute, source, source_desc = state
+    emit("audio", out_vol, out_mute, sink, sink_desc, headphone)
     emit("mic", mic_vol, mic_mute, source, source_desc)
     return state
 

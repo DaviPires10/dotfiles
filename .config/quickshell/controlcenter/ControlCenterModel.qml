@@ -31,6 +31,7 @@ Scope {
     property bool volumeMuted: false
     property string sinkName: ""
     property string sinkDescription: ""
+    property bool sinkHeadphones: false
     property int micVolume: 0
     property bool micMuted: false
     property string sourceName: ""
@@ -142,7 +143,7 @@ Scope {
 
         let wifiOn = false, wifiSsid = "", wifiDev = "";
         let btOn = false, btDiscovering = false;
-        let vol = 0, volMuted = false, sink = "", sinkDesc = "";
+        let vol = 0, volMuted = false, sink = "", sinkDesc = "", sinkHeadphones = false;
         let micVol = 0, micMuted = false, source = "", sourceDesc = "";
         let bright = -1, airplane = false, powerActive = "", powerAvailable = "";
         let host = "", user = "";
@@ -186,6 +187,7 @@ Scope {
                 volMuted = f[2] === "1";
                 sink = f[3] || "";
                 sinkDesc = f[4] || "";
+                sinkHeadphones = f[5] === "1";
                 break;
             case "mic":
                 micVol = parseInt(f[1], 10) || 0;
@@ -195,7 +197,12 @@ Scope {
                 break;
             case "sink":
                 if (!f[1]) break;
-                nextSinks.push({"name": f[1], "description": f[2] || f[1], "isDefault": f[3] === "1"});
+                nextSinks.push({
+                    "name": f[1],
+                    "description": f[2] || f[1],
+                    "isDefault": f[3] === "1",
+                    "headphones": f[4] === "1"
+                });
                 break;
             case "source":
                 if (!f[1]) break;
@@ -237,6 +244,7 @@ Scope {
         root.volumeMuted = volMuted;
         root.sinkName = sink;
         root.sinkDescription = sinkDesc;
+        root.sinkHeadphones = sinkHeadphones;
         root.micVolume = micVol;
         root.micMuted = micMuted;
         root.sourceName = source;
@@ -262,6 +270,7 @@ Scope {
             root.volumeMuted = f[2] === "1";
             root.sinkName = f[3] || "";
             root.sinkDescription = f[4] || "";
+            root.sinkHeadphones = f[5] === "1";
             break;
         case "mic":
             root.micVolume = parseInt(f[1], 10) || 0;
