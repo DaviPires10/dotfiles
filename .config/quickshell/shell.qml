@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.core
+import qs.calendar
 import qs.controlcenter
 import qs.notifications
 import qs.tray
@@ -37,6 +38,10 @@ ShellRoot {
         id: controlCenterModel
     }
 
+    CalendarModel {
+        id: calendarModel
+    }
+
     ControlCenterWindow {
         id: controlCenterWindow
 
@@ -59,6 +64,13 @@ ShellRoot {
         notificationModel: notificationModel
     }
 
+    CalendarWindow {
+        id: calendarWindow
+
+        targetWindow: anchorWindow
+        calendarModel: calendarModel
+    }
+
     TrayPanel {
         id: trayPanel
 
@@ -69,8 +81,10 @@ ShellRoot {
         target: controlCenterModel
 
         function onVisibleChanged() {
-            if (controlCenterModel.visible)
+            if (controlCenterModel.visible) {
                 notificationModel.closeHistory();
+                calendarModel.close();
+            }
         }
     }
 
@@ -78,8 +92,10 @@ ShellRoot {
         target: notificationModel
 
         function onHistoryVisibleChanged() {
-            if (notificationModel.historyVisible)
+            if (notificationModel.historyVisible) {
                 controlCenterModel.close();
+                calendarModel.close();
+            }
         }
 
         function onEscapeRequested() {
@@ -163,6 +179,49 @@ ShellRoot {
 
         function dnd(): bool {
             return notificationModel.doNotDisturb;
+        }
+    }
+
+    Connections {
+        target: calendarModel
+
+        function onVisibleChanged() {
+            if (calendarModel.visible) {
+                controlCenterModel.close();
+                notificationModel.closeHistory();
+            }
+        }
+    }
+
+    IpcHandler {
+        target: "calendar"
+
+        function open(): void {
+            calendarModel.open();
+        }
+
+        function close(): void {
+            calendarModel.close();
+        }
+
+        function toggle(): void {
+            calendarModel.toggle();
+        }
+
+        function previousMonth(): void {
+            calendarModel.changeMonth(-1);
+        }
+
+        function nextMonth(): void {
+            calendarModel.changeMonth(1);
+        }
+
+        function today(): void {
+            calendarModel.today();
+        }
+
+        function visible(): bool {
+            return calendarModel.visible;
         }
     }
 
