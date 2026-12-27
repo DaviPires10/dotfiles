@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
+# Pin/unpin the focused window.
+#   tiled   + unlocked -> floating + sticky
+#   floating + locked  -> tiled (unpinned)
+#   mixed              -> flip sticky only
 
-# Single tree query returns both floating and sticky state.
-read -r win_float win_sticky < <(
+read -r floating sticky < <(
     i3-msg -t get_tree | jq -r '
-        recurse(.nodes[], .floating_nodes[])
-        | select(.focused == true)
-        | "\(.floating != "off") \(.sticky)"
+        first(
+            recurse(.nodes[]?, .floating_nodes[]?)
+            | select(.focused == true and .window != null)
+        )
+        | "\(.floating == "auto_on" or .floating == "user_on") \(.sticky)"
     '
 )
 
-# Pin/unpin:
-#  - tiled + unlocked -> make floating and sticky
-#  - floating + locked -> unpin and return to tiling
-#  - mixed states -> flip sticky only
-if [[ "$win_float" == "$win_sticky" ]]; then
-    i3-msg "sticky toggle, floating toggle"
+if [[ -z "${floating}" ]]; then
+    exit 0
+fi
+
+if [[ "${floating}" == "${sticky}" ]]; then
+    i3-msg 'sticky toggle, floating toggle' >/dev/null
 else
-    i3-msg "sticky toggle"
+    i3-msg 'sticky toggle' >/dev/null
 fi
