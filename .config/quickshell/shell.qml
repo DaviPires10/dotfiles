@@ -116,6 +116,19 @@ ShellRoot {
             }
         }
 
+        function togglePage(page: string): void {
+            if (page === "notifications") {
+                if (notificationModel.historyVisible) {
+                    notificationModel.closeHistory();
+                } else {
+                    controlCenterModel.close();
+                    notificationModel.openHistory();
+                }
+            } else {
+                controlCenterModel.togglePage(page);
+            }
+        }
+
         function visible(): bool {
             return controlCenterModel.visible;
         }

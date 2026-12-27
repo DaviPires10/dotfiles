@@ -113,6 +113,15 @@ Scope {
         root.startWatch();
     }
 
+    function togglePage(name) {
+        if (root.pages.indexOf(name) < 0) name = "overview";
+        if (root.visible && root.page === name) {
+            root.close();
+            return;
+        }
+        root.openPage(name);
+    }
+
     function setPage(name) {
         if (root.pages.indexOf(name) < 0) name = "overview";
         root.page = name;
