@@ -98,6 +98,7 @@ Item {
         anchors.fill: parent
         enabled: root.enabled
         hoverEnabled: true
+        preventStealing: true
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
 
         onPressed: function(mouse) {
@@ -105,12 +106,13 @@ Item {
             root.moveTo(root.valueFromX(mouse.x));
         }
         onPositionChanged: function(mouse) {
-            if (pressed) root.moveTo(root.valueFromX(mouse.x));
+            if (sliderMouse.pressed) root.moveTo(root.valueFromX(mouse.x));
         }
         onReleased: function(mouse) {
             root.moveTo(root.valueFromX(mouse.x));
             root.valueCommitted(root.liveValue);
         }
+        onCanceled: root.liveValue = root.value
         onWheel: function(wheel) {
             if (wheel.angleDelta.y === 0) {
                 wheel.accepted = false;

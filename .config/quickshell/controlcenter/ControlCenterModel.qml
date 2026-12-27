@@ -31,7 +31,16 @@ Scope {
     property bool volumeMuted: false
     property string sinkName: ""
     property string sinkDescription: ""
-    property bool sinkHeadphones: false
+    property string sinkType: "speaker"
+    property string sinkDeviceName: ""
+    readonly property string sinkLabel: root.sinkType === "bluetooth"
+        ? (root.sinkDeviceName.length > 0 ? "Bluetooth · " + root.sinkDeviceName : "Bluetooth")
+        : root.sinkType === "headphones" ? "Headphones"
+        : (root.sinkDescription.length > 0 ? root.sinkDescription : "Default output")
+    readonly property string sinkSummary: root.sinkType === "bluetooth" || root.sinkType === "headphones"
+        ? (root.volumeMuted ? root.sinkLabel + " · Muted" : root.sinkLabel)
+        : (root.volumeMuted ? "Muted"
+            : (root.sinkDescription.length > 0 ? root.sinkDescription : root.volume + "%"))
     property int micVolume: 0
     property bool micMuted: false
     property string sourceName: ""
@@ -41,6 +50,12 @@ Scope {
 
     property bool airplaneMode: false
     property int brightness: -1
+    property int pendingVolume: -1
+    property real pendingVolumeAt: 0
+    property int pendingMicVolume: -1
+    property real pendingMicVolumeAt: 0
+    property int pendingBrightness: -1
+    property real pendingBrightnessAt: 0
     property string powerProfile: ""
     property var powerProfiles: []
     property string hostname: ""
@@ -135,6 +150,50 @@ Scope {
         root.refresh();
     }
 
+    // Keep an optimistic slider value until the watcher confirms it. Stale
+    // live events and snapshots in flight during a drag must not snap it back.
+    function adoptVolume(value) {
+        const incoming = Math.round(value);
+        if (root.pendingVolume >= 0) {
+            const fresh = Date.now() - root.pendingVolumeAt < 3000;
+            if (fresh && incoming !== root.pendingVolume) return;
+            root.pendingVolume = -1;
+            root.pendingVolumeAt = 0;
+        }
+        root.volume = incoming;
+    }
+
+    function adoptMicVolume(value) {
+        const incoming = Math.round(value);
+        if (root.pendingMicVolume >= 0) {
+            const fresh = Date.now() - root.pendingMicVolumeAt < 3000;
+            if (fresh && incoming !== root.pendingMicVolume) return;
+            root.pendingMicVolume = -1;
+            root.pendingMicVolumeAt = 0;
+        }
+        root.micVolume = incoming;
+    }
+
+    function adoptBrightness(value) {
+        const incoming = Math.round(value);
+        if (root.pendingBrightness >= 0) {
+            const fresh = Date.now() - root.pendingBrightnessAt < 3000;
+            if (fresh && incoming !== root.pendingBrightness) return;
+            root.pendingBrightness = -1;
+            root.pendingBrightnessAt = 0;
+        }
+        root.brightness = incoming;
+    }
+
+    function clearPendingLevels() {
+        root.pendingVolume = -1;
+        root.pendingVolumeAt = 0;
+        root.pendingMicVolume = -1;
+        root.pendingMicVolumeAt = 0;
+        root.pendingBrightness = -1;
+        root.pendingBrightnessAt = 0;
+    }
+
     function applySnapshot(text) {
         const nextNetworks = [];
         const nextDevices = [];
@@ -143,7 +202,7 @@ Scope {
 
         let wifiOn = false, wifiSsid = "", wifiDev = "";
         let btOn = false, btDiscovering = false;
-        let vol = 0, volMuted = false, sink = "", sinkDesc = "", sinkHeadphones = false;
+        let vol = 0, volMuted = false, sink = "", sinkDesc = "", sinkType = "speaker", sinkDevice = "";
         let micVol = 0, micMuted = false, source = "", sourceDesc = "";
         let bright = -1, airplane = false, powerActive = "", powerAvailable = "";
         let host = "", user = "";
@@ -179,7 +238,8 @@ Scope {
                     "mac": f[1],
                     "name": f[2] || f[1],
                     "paired": f[3] === "1",
-                    "connected": f[4] === "1"
+                    "connected": f[4] === "1",
+                    "kind": f[5] || "unknown"
                 });
                 break;
             case "audio":
@@ -187,7 +247,8 @@ Scope {
                 volMuted = f[2] === "1";
                 sink = f[3] || "";
                 sinkDesc = f[4] || "";
-                sinkHeadphones = f[5] === "1";
+                sinkType = f[5] || "speaker";
+                sinkDevice = f[6] || "";
                 break;
             case "mic":
                 micVol = parseInt(f[1], 10) || 0;
@@ -201,7 +262,8 @@ Scope {
                     "name": f[1],
                     "description": f[2] || f[1],
                     "isDefault": f[3] === "1",
-                    "headphones": f[4] === "1"
+                    "type": f[4] || "speaker",
+                    "deviceName": f[5] || ""
                 });
                 break;
             case "source":
@@ -240,18 +302,19 @@ Scope {
         root.bluetoothDiscovering = btDiscovering;
         root.btDevices = nextDevices;
         if (!btOn || btDiscovering) root.bluetoothSearching = false;
-        root.volume = vol;
+        root.adoptVolume(vol);
         root.volumeMuted = volMuted;
         root.sinkName = sink;
         root.sinkDescription = sinkDesc;
-        root.sinkHeadphones = sinkHeadphones;
-        root.micVolume = micVol;
+        root.sinkType = sinkType;
+        root.sinkDeviceName = sinkDevice;
+        root.adoptMicVolume(micVol);
         root.micMuted = micMuted;
         root.sourceName = source;
         root.sourceDescription = sourceDesc;
         root.sinks = nextSinks;
         root.sources = nextSources;
-        root.brightness = bright;
+        root.adoptBrightness(bright);
         root.airplaneMode = airplane;
         const available = powerAvailable.length > 0 ? powerAvailable.split(",") : [];
         root.powerProfiles = ["performance", "balanced", "power-saver"]
@@ -266,21 +329,22 @@ Scope {
         if (f.length === 0 || !f[0]) return;
         switch (f[0]) {
         case "audio":
-            root.volume = parseInt(f[1], 10) || 0;
+            root.adoptVolume(parseInt(f[1], 10) || 0);
             root.volumeMuted = f[2] === "1";
             root.sinkName = f[3] || "";
             root.sinkDescription = f[4] || "";
-            root.sinkHeadphones = f[5] === "1";
+            root.sinkType = f[5] || "speaker";
+            root.sinkDeviceName = f[6] || "";
             break;
         case "mic":
-            root.micVolume = parseInt(f[1], 10) || 0;
+            root.adoptMicVolume(parseInt(f[1], 10) || 0);
             root.micMuted = f[2] === "1";
             root.sourceName = f[3] || "";
             root.sourceDescription = f[4] || "";
             break;
         case "brightness": {
             const bright = parseInt(f[1], 10);
-            root.brightness = isNaN(bright) ? -1 : bright;
+            root.adoptBrightness(isNaN(bright) ? -1 : bright);
             break;
         }
         case "wifi":
@@ -305,21 +369,19 @@ Scope {
         }
     }
 
-    // The restart helper replaces this shell process, so the open panel state
-    // is stashed on disk and picked back up by the fresh instance on boot.
+    // The restart helper replaces this shell process, so remember to reopen
+    // the panel after restart; reloads always land on the main overview.
     function rememberForRestart() {
         if (!root.visible) return;
         restoreAdapter.visible = true;
-        restoreAdapter.page = root.page;
+        restoreAdapter.page = "overview";
         restoreFile.writeAdapter();
     }
 
     function restoreAfterRestart() {
         if (!restoreAdapter.visible) return;
-        const page = root.pages.indexOf(restoreAdapter.page) >= 0
-            ? restoreAdapter.page : "overview";
         Quickshell.execDetached(["rm", "-f", root.restorePath]);
-        root.openPage(page);
+        root.openPage("overview");
     }
 
     function runAction(args) {
@@ -349,7 +411,7 @@ Scope {
         } else if (label === "wifi-connect" || label === "wifi-disconnect"
                    || label === "wifi-password" || label === "wifi-forget"
                    || label === "bt-connect" || label === "bt-disconnect"
-                   || label === "bt-pair") {
+                   || label === "bt-pair" || label === "bt-forget") {
             root.settlePolls = Math.max(root.settlePolls, 6);
         }
     }
@@ -384,10 +446,15 @@ Scope {
     function btConnect(mac) { root.runAction(["bt-connect", mac]); }
     function btDisconnect(mac) { root.runAction(["bt-disconnect", mac]); }
     function btPair(mac) { root.runAction(["bt-pair", mac]); }
+    function btForget(mac) { root.runAction(["bt-forget", mac]); }
 
     function setVolume(value) {
-        root.volume = Math.round(value);
-        root.runAction(["audio-volume", String(Math.round(value))]);
+        if (root.busy) return;
+        const rounded = Math.round(value);
+        root.volume = rounded;
+        root.pendingVolume = rounded;
+        root.pendingVolumeAt = Date.now();
+        root.runAction(["audio-volume", String(rounded)]);
     }
     function toggleVolumeMute() {
         if (root.busy) return;
@@ -395,8 +462,12 @@ Scope {
         root.runAction(["audio-mute-toggle"]);
     }
     function setMicVolume(value) {
-        root.micVolume = Math.round(value);
-        root.runAction(["mic-volume", String(Math.round(value))]);
+        if (root.busy) return;
+        const rounded = Math.round(value);
+        root.micVolume = rounded;
+        root.pendingMicVolume = rounded;
+        root.pendingMicVolumeAt = Date.now();
+        root.runAction(["mic-volume", String(rounded)]);
     }
     function toggleMicMute() {
         if (root.busy) return;
@@ -407,8 +478,12 @@ Scope {
     function setSource(name) { root.runAction(["source-set", name]); }
 
     function setBrightness(value) {
-        root.brightness = Math.round(value);
-        root.runAction(["brightness", String(Math.round(value))]);
+        if (root.busy) return;
+        const rounded = Math.round(value);
+        root.brightness = rounded;
+        root.pendingBrightness = rounded;
+        root.pendingBrightnessAt = Date.now();
+        root.runAction(["brightness", String(rounded)]);
     }
     function toggleAirplane() {
         if (root.busy) return;
@@ -517,6 +592,7 @@ Scope {
                 root.messageIsError = true;
                 root.wifiSearching = false;
                 root.bluetoothSearching = false;
+                root.clearPendingLevels();
             }
             // Audio, brightness and power state arrive through the watcher;
             // skipping the full snapshot keeps those clicks from churning

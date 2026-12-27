@@ -18,6 +18,7 @@ ClickAwayPopup {
     property string passwordText: ""
     property string passwordMode: "connect"
     property string networkMenuSsid: ""
+    property string bluetoothMenuMac: ""
     property string armedAction: ""
 
     visible: root.controlCenterModel.visible
@@ -37,6 +38,7 @@ ClickAwayPopup {
             root.passwordText = "";
             root.passwordMode = "connect";
             root.networkMenuSsid = "";
+            root.bluetoothMenuMac = "";
             root.armedAction = "";
             Qt.callLater(function() { controlCard.forceActiveFocus(); });
         }
@@ -50,6 +52,7 @@ ClickAwayPopup {
             root.passwordText = "";
             root.passwordMode = "connect";
             root.networkMenuSsid = "";
+            root.bluetoothMenuMac = "";
             root.armedAction = "";
             menuFlick.contentY = 0;
             Qt.callLater(function() { controlCard.forceActiveFocus(); });
@@ -130,6 +133,40 @@ ClickAwayPopup {
         root.networkMenuSsid = root.networkMenuSsid === ssid ? "" : ssid;
     }
 
+    function toggleBluetoothMenu(mac) {
+        root.bluetoothMenuMac = root.bluetoothMenuMac === mac ? "" : mac;
+    }
+
+    function bluetoothHasMenu(device) {
+        return device.paired || device.connected;
+    }
+
+    function bluetoothIcon(device) {
+        switch (device.kind) {
+        case "tv": return Icons.bluetoothTv;
+        case "controller": return Icons.bluetoothController;
+        case "headphones": return Icons.bluetoothHeadphones;
+        case "speaker": return Icons.bluetoothSpeaker;
+        case "mouse": return Icons.bluetoothMouse;
+        case "keyboard": return Icons.bluetoothKeyboard;
+        case "phone": return Icons.bluetoothPhone;
+        case "computer": return Icons.bluetoothComputer;
+        case "watch": return Icons.bluetoothWatch;
+        case "printer": return Icons.bluetoothPrinter;
+        case "camera": return Icons.bluetoothCamera;
+        case "tablet": return Icons.bluetoothTablet;
+        case "remote": return Icons.bluetoothRemote;
+        case "network": return Icons.bluetoothNetwork;
+        default: return Icons.bluetooth;
+        }
+    }
+
+    function forgetBluetooth(device) {
+        if (root.controlCenterModel.busy) return;
+        root.bluetoothMenuMac = "";
+        root.controlCenterModel.btForget(device.mac);
+    }
+
     function networkHasMenu(network) {
         return network.saved || (network.security.length > 0 && network.inUse);
     }
@@ -193,7 +230,7 @@ ClickAwayPopup {
         return security.replace("WPA1 WPA2", "WPA2");
     }
 
-    component NetworkMenuItem: Rectangle {
+    component MenuActionItem: Rectangle {
         id: menuItem
 
         property string label: ""
@@ -771,13 +808,11 @@ ClickAwayPopup {
                         MenuRow {
                             Layout.fillWidth: true
                             label: "Audio"
-                            leadingLabel: root.controlCenterModel.sinkHeadphones
-                                ? Icons.headphones : Icons.audio
-                            detail: root.controlCenterModel.sinkHeadphones
-                                ? (root.controlCenterModel.volumeMuted ? "Headphones · Muted" : "Headphones")
-                                : (root.controlCenterModel.volumeMuted
-                                    ? "Muted" : (root.controlCenterModel.sinkDescription.length > 0
-                                        ? root.controlCenterModel.sinkDescription : root.controlCenterModel.volume + "%"))
+                            leadingLabel: root.controlCenterModel.sinkType === "bluetooth"
+                                ? Icons.bluetoothAudio
+                                : root.controlCenterModel.sinkType === "headphones"
+                                    ? Icons.headphones : Icons.speaker
+                            detail: root.controlCenterModel.sinkSummary
                             navigates: true
                             onActivated: root.controlCenterModel.setPage("audio")
                         }
@@ -981,7 +1016,7 @@ ClickAwayPopup {
                                     anchors.margins: 5
                                     spacing: Theme.spacingXxs
 
-                                    NetworkMenuItem {
+                                    MenuActionItem {
                                         visible: networkDelegate.modelData.security.length > 0
                                             && (networkDelegate.modelData.saved
                                                 || networkDelegate.modelData.inUse)
@@ -991,7 +1026,7 @@ ClickAwayPopup {
                                             networkDelegate.modelData.ssid, "change")
                                     }
 
-                                    NetworkMenuItem {
+                                    MenuActionItem {
                                         visible: networkDelegate.modelData.saved
                                         label: "Forget network"
                                         icon: Icons.trash
@@ -1146,72 +1181,135 @@ ClickAwayPopup {
                     Repeater {
                         model: root.controlCenterModel.btDevices
 
-                        delegate: Rectangle {
+                        delegate: ColumnLayout {
                             id: deviceDelegate
 
                             required property var modelData
 
                             Layout.fillWidth: true
                             visible: root.controlCenterModel.bluetoothPowered
-                            implicitHeight: 44
-                            radius: Theme.smallRadius
-                            color: deviceDelegate.modelData.connected
-                                ? Theme.controlSelectedFill : Theme.controlNormalFill
-                            border.color: deviceDelegate.modelData.connected
-                                ? Theme.accent : Theme.controlNormalBorder
-                            border.width: Theme.controlBorderWidth
+                            spacing: 2
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 6
-                                spacing: 8
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 44
+                                radius: Theme.smallRadius
+                                color: deviceDelegate.modelData.connected
+                                    ? Theme.controlSelectedFill : Theme.controlNormalFill
+                                border.color: deviceDelegate.modelData.connected
+                                    ? Theme.accent : Theme.controlNormalBorder
+                                border.width: Theme.controlBorderWidth
 
-                                IconText {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: Icons.bluetooth
-                                    color: deviceDelegate.modelData.connected ? Theme.textStrong : Theme.textMuted
-                                    font.pixelSize: Theme.fontBodySize
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 6
+                                    spacing: 8
+
+                                    IconText {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: root.bluetoothIcon(deviceDelegate.modelData)
+                                        color: deviceDelegate.modelData.connected ? Theme.textStrong : Theme.textMuted
+                                        font.pixelSize: Theme.fontBodySize
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: deviceDelegate.modelData.name
+                                            color: deviceDelegate.modelData.connected ? Theme.textStrong : Theme.text
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontBodySmallSize
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: deviceDelegate.modelData.mac
+                                                + (deviceDelegate.modelData.connected ? " · Connected"
+                                                    : deviceDelegate.modelData.paired ? " · Paired" : " · Available")
+                                            color: deviceDelegate.modelData.connected ? Theme.text : Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaptionSize
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    ShellButton {
+                                        label: deviceDelegate.modelData.connected ? "Disconnect"
+                                            : deviceDelegate.modelData.paired ? "Connect" : "Pair"
+                                        danger: deviceDelegate.modelData.connected
+                                        enabled: !root.controlCenterModel.busy
+                                        onActivated: {
+                                            if (deviceDelegate.modelData.connected)
+                                                root.controlCenterModel.btDisconnect(deviceDelegate.modelData.mac);
+                                            else if (deviceDelegate.modelData.paired)
+                                                root.controlCenterModel.btConnect(deviceDelegate.modelData.mac);
+                                            else
+                                                root.controlCenterModel.btPair(deviceDelegate.modelData.mac);
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: root.bluetoothHasMenu(deviceDelegate.modelData)
+                                        Layout.preferredWidth: Theme.closeButtonSize - Theme.listSpacing
+                                        Layout.preferredHeight: Theme.closeButtonSize - Theme.listSpacing
+                                        radius: Theme.controlRadius
+                                        color: bluetoothMenuButtonMouse.containsMouse
+                                            ? Theme.controlHoverFill : Theme.transparent
+                                        border.color: root.bluetoothMenuMac === deviceDelegate.modelData.mac
+                                            ? Theme.accent
+                                            : bluetoothMenuButtonMouse.containsMouse
+                                                ? Theme.controlHoverBorder : Theme.controlNormalBorder
+                                        border.width: Theme.controlBorderWidth
+
+                                        IconText {
+                                            anchors.centerIn: parent
+                                            text: Icons.moreVertical
+                                            color: bluetoothMenuButtonMouse.containsMouse
+                                                ? Theme.controlHoverText : Theme.menuMutedText
+                                            font.pixelSize: Theme.fontBodySmallSize
+                                        }
+
+                                        MouseArea {
+                                            id: bluetoothMenuButtonMouse
+
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.toggleBluetoothMenu(deviceDelegate.modelData.mac)
+                                        }
+                                    }
                                 }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                visible: root.bluetoothMenuMac === deviceDelegate.modelData.mac
+                                implicitHeight: visible ? bluetoothMenuColumn.implicitHeight + 10 : 0
+                                radius: Theme.smallRadius
+                                color: Theme.bg
+                                border.color: Theme.borderStrong
+                                border.width: Theme.controlBorderWidth
 
                                 ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
+                                    id: bluetoothMenuColumn
 
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: deviceDelegate.modelData.name
-                                        color: deviceDelegate.modelData.connected ? Theme.textStrong : Theme.text
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontBodySmallSize
-                                        font.bold: true
-                                        elide: Text.ElideRight
-                                    }
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 5
+                                    spacing: Theme.spacingXxs
 
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: deviceDelegate.modelData.mac
-                                            + (deviceDelegate.modelData.connected ? " · Connected"
-                                                : deviceDelegate.modelData.paired ? " · Paired" : " · Available")
-                                        color: deviceDelegate.modelData.connected ? Theme.text : Theme.textMuted
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontCaptionSize
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                ShellButton {
-                                    label: deviceDelegate.modelData.connected ? "Disconnect"
-                                        : deviceDelegate.modelData.paired ? "Connect" : "Pair"
-                                    danger: deviceDelegate.modelData.connected
-                                    enabled: !root.controlCenterModel.busy
-                                    onActivated: {
-                                        if (deviceDelegate.modelData.connected)
-                                            root.controlCenterModel.btDisconnect(deviceDelegate.modelData.mac);
-                                        else if (deviceDelegate.modelData.paired)
-                                            root.controlCenterModel.btConnect(deviceDelegate.modelData.mac);
-                                        else
-                                            root.controlCenterModel.btPair(deviceDelegate.modelData.mac);
+                                    MenuActionItem {
+                                        label: "Forget device"
+                                        icon: Icons.trash
+                                        danger: true
+                                        onActivated: root.forgetBluetooth(deviceDelegate.modelData)
                                     }
                                 }
                             }
@@ -1238,18 +1336,17 @@ ClickAwayPopup {
                             IconText {
                                 Layout.alignment: Qt.AlignVCenter
                                 Layout.rightMargin: Theme.spacingSm
-                                text: root.controlCenterModel.sinkHeadphones
-                                    ? Icons.headphones : Icons.speaker
+                                text: root.controlCenterModel.sinkType === "bluetooth"
+                                    ? Icons.bluetoothAudio
+                                    : root.controlCenterModel.sinkType === "headphones"
+                                        ? Icons.headphones : Icons.speaker
                                 color: Theme.accent
                                 font.pixelSize: Theme.fontBodySmallSize
                             }
 
                             UiText {
                                 Layout.fillWidth: true
-                                text: root.controlCenterModel.sinkHeadphones
-                                    ? "Headphones"
-                                    : (root.controlCenterModel.sinkDescription.length > 0
-                                        ? root.controlCenterModel.sinkDescription : "Default output")
+                                text: root.controlCenterModel.sinkLabel
                                 font.pixelSize: Theme.fontBodySmallSize
                                 font.bold: true
                                 elide: Text.ElideRight
@@ -1299,10 +1396,15 @@ ClickAwayPopup {
 
                                 Layout.fillWidth: true
                                 visible: root.controlCenterModel.sinks.length > 1
-                                label: sinkRow.modelData.headphones
-                                    ? "Headphones" : sinkRow.modelData.description
-                                leadingLabel: sinkRow.modelData.headphones
-                                    ? Icons.headphones : Icons.speaker
+                                label: sinkRow.modelData.type === "bluetooth"
+                                    ? (sinkRow.modelData.deviceName.length > 0
+                                        ? "Bluetooth · " + sinkRow.modelData.deviceName : "Bluetooth")
+                                    : sinkRow.modelData.type === "headphones"
+                                        ? "Headphones" : sinkRow.modelData.description
+                                leadingLabel: sinkRow.modelData.type === "bluetooth"
+                                    ? Icons.bluetoothAudio
+                                    : sinkRow.modelData.type === "headphones"
+                                        ? Icons.headphones : Icons.speaker
                                 detail: sinkRow.modelData.isDefault ? "Default" : ""
                                 active: sinkRow.modelData.isDefault
                                 enabled: !sinkRow.modelData.isDefault

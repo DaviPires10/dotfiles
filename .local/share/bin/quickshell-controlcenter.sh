@@ -143,9 +143,11 @@ emit_power_state() {
 
 emit_audio_state() {
     local default_sink default_source sink_vol source_vol
-    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0 headphone=0
-    local sink_json sink_desc="" source_desc="" source_json name desc hp
-    local c_sink c_desc c_source c_default_sink c_sink_desc c_default_source c_source_desc
+    local vol_sink=0 muted_sink=0 vol_source=0 muted_source=0
+    local sink_json sink_desc="" source_desc="" sink_type="speaker" bt_name=""
+    local source_json name desc type device_name is_default mac
+    local c_sink c_desc c_sink_type c_bt_name
+    local c_source c_default_sink c_sink_desc c_default_source c_source_desc
 
     default_sink="$(pactl get-default-sink 2>/dev/null)"
     default_source="$(pactl get-default-source 2>/dev/null)"
@@ -166,31 +168,74 @@ emit_audio_state() {
         sink_desc="$(jq -r --arg n "$default_sink" \
             'first(.[] | select(.name == $n)) // {} | .description // ""' \
             <<<"$sink_json" 2>/dev/null | head -n1)"
-        headphone="$(jq -r --arg n "$default_sink" '
+        read -r sink_type bt_name < <(jq -r --arg n "$default_sink" '
             first(.[] | select(.name == $n)) // {} as $s
-            | (($s.active_port // "") as $ap
-               | (([$s.ports[]? | select(.name == $ap) | (.type // .description // "")] | first // "")
-                  + " " + (($s.properties["device.form_factor"]) // "") + " " + ($s.name // ""))
-               | ascii_downcase
-               | if test("headphone|headset") then 1 else 0 end)
-        ' <<<"$sink_json" 2>/dev/null | head -n1)"
-        [[ "$headphone" == "1" ]] || headphone=0
-        while IFS=$'\t' read -r name desc hp; do
+            | ([$s.name, $s.properties["device.api"], $s.properties["device.bus"], $s.properties["device.icon_name"]]
+               | map(. // "") | join(" ") | ascii_downcase) as $all
+            | (([ $s.ports[]? | select(.name == ($s.active_port // "")) | ((.type // "") + " " + (.description // "")) ] | first // "")
+               + " " + ($s.properties["device.form_factor"] // "")) as $port
+            | (if ($all | test("bluez|bluez5|bluetooth")) then "bluetooth"
+               elif (($port + " " + ($s.name // "")) | ascii_downcase | test("headphone|headset")) then "headphones"
+               elif (($port + " " + ($s.name // "")) | ascii_downcase | test("hdmi|displayport")) then "hdmi"
+               else "speaker" end) as $kind
+            | ([ $s.properties["device.description"], $s.properties["node.description"], $s.description ]
+               | map(select(. != null and . != "" and ((ascii_downcase | test("^bluez|^bluez_output|^bluez_sink")) | not)))
+               | first // "") as $bt
+            | [$kind, $bt] | @tsv
+        ' <<<"$sink_json" 2>/dev/null | head -n1)
+        [[ -n "$sink_type" ]] || sink_type="speaker"
+        if [[ "$sink_type" == "bluetooth" ]]; then
+            if [[ -z "$bt_name" || "$bt_name" == "$default_sink" ]]; then
+                mac="$(grep -oE '([0-9A-Fa-f]{2}[_:]){5}[0-9A-Fa-f]{2}' <<<"$default_sink" | head -n1 | tr '_' ':')"
+                if [[ -n "$mac" ]]; then
+                    bt_name="$(timeout 2 bluetoothctl info "$mac" 2>/dev/null |
+                        awk -F': ' '/^[[:space:]]*Name:/ { print $2; exit }')"
+                fi
+            fi
+            [[ -n "$bt_name" ]] || bt_name="$sink_desc"
+        else
+            bt_name=""
+        fi
+        while IFS=$'\t' read -r name desc type device_name; do
             [[ -n "$name" ]] || continue
+            [[ -n "$type" ]] || type="speaker"
+            if [[ "$type" == "bluetooth" ]]; then
+                if [[ -z "$device_name" || "$device_name" == "$name" ]]; then
+                    if [[ "$name" == "$default_sink" ]]; then
+                        device_name="$bt_name"
+                    else
+                        mac="$(grep -oE '([0-9A-Fa-f]{2}[_:]){5}[0-9A-Fa-f]{2}' <<<"$name" | head -n1 | tr '_' ':')"
+                        if [[ -n "$mac" ]]; then
+                            device_name="$(timeout 2 bluetoothctl info "$mac" 2>/dev/null |
+                                awk -F': ' '/^[[:space:]]*Name:/ { print $2; exit }')"
+                        fi
+                    fi
+                fi
+                [[ -n "$device_name" ]] || device_name="$desc"
+            else
+                device_name=""
+            fi
             cleanvar c_sink "$name"
             cleanvar c_desc "$desc"
-            printf 'sink\t%s\t%s\t%s\t%s\n' "$c_sink" "$c_desc" \
-                "$([[ "$name" == "$default_sink" ]] && echo 1 || echo 0)" \
-                "$([[ "$hp" == "true" ]] && echo 1 || echo 0)"
+            cleanvar c_sink_type "$type"
+            cleanvar c_bt_name "$device_name"
+            is_default=0
+            [[ "$name" == "$default_sink" ]] && is_default=1
+            printf 'sink\t%s\t%s\t%s\t%s\t%s\n' "$c_sink" "$c_desc" "$is_default" "$c_sink_type" "$c_bt_name"
         done < <(jq -r '
             .[] | . as $s
-            | [ $s.name, ($s.description // $s.name),
-                (($s.active_port // "") as $ap
-                 | (([$s.ports[]? | select(.name == $ap) | (.type // .description // "")] | first // "")
-                    + " " + (($s.properties["device.form_factor"]) // "") + " " + ($s.name // ""))
-                 | ascii_downcase
-                 | test("headphone|headset"))
-              ] | @tsv
+            | ([$s.name, $s.properties["device.api"], $s.properties["device.bus"], $s.properties["device.icon_name"]]
+               | map(. // "") | join(" ") | ascii_downcase) as $all
+            | (([ $s.ports[]? | select(.name == ($s.active_port // "")) | ((.type // "") + " " + (.description // "")) ] | first // "")
+               + " " + ($s.properties["device.form_factor"] // "")) as $port
+            | (if ($all | test("bluez|bluez5|bluetooth")) then "bluetooth"
+               elif (($port + " " + ($s.name // "")) | ascii_downcase | test("headphone|headset")) then "headphones"
+               elif (($port + " " + ($s.name // "")) | ascii_downcase | test("hdmi|displayport")) then "hdmi"
+               else "speaker" end) as $kind
+            | ([ $s.properties["device.description"], $s.properties["node.description"], $s.description ]
+               | map(select(. != null and . != "" and ((ascii_downcase | test("^bluez|^bluez_output|^bluez_sink")) | not)))
+               | first // "") as $bt
+            | [ $s.name, ($s.description // $s.name), $kind, $bt ] | @tsv
         ' <<<"$sink_json" 2>/dev/null)
     fi
 
@@ -211,10 +256,95 @@ emit_audio_state() {
 
     cleanvar c_default_sink "$default_sink"
     cleanvar c_sink_desc "$sink_desc"
+    cleanvar c_sink_type "$sink_type"
+    cleanvar c_bt_name "$bt_name"
     cleanvar c_default_source "$default_source"
     cleanvar c_source_desc "$source_desc"
-    printf 'audio\t%s\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$c_default_sink" "$c_sink_desc" "$headphone"
+    printf 'audio\t%s\t%s\t%s\t%s\t%s\t%s\n' "$vol_sink" "$muted_sink" "$c_default_sink" "$c_sink_desc" "$c_sink_type" "$c_bt_name"
     printf 'mic\t%s\t%s\t%s\t%s\n' "$vol_source" "$muted_source" "$c_default_source" "$c_source_desc"
+}
+
+# BlueZ Icon is the most specific hint; fall back to the Class of Device
+# major/minor bits, then to the advertised name. Mirrors gnome-control-center.
+bt_device_kind() {
+    local icon="${1,,}" class_hex="${2:-}" name="${3,,}" cod major minor sub
+    case "$icon" in
+    *video-display*|*television*|*tv*|*display*) printf 'tv'; return ;;
+    *input-gaming*|*gamepad*|*joystick*|*controller*) printf 'controller'; return ;;
+    *headset*|*headphone*) printf 'headphones'; return ;;
+    *speaker*|*audio-card*|*audio-video*|*multimedia-player*|*audio*) printf 'speaker'; return ;;
+    *input-mouse*|*mouse*|*pointing*) printf 'mouse'; return ;;
+    *input-keyboard*|*keyboard*) printf 'keyboard'; return ;;
+    *phone*|*modem*) printf 'phone'; return ;;
+    *computer*|*laptop*) printf 'computer'; return ;;
+    *watch*) printf 'watch'; return ;;
+    *printer*|*scanner*) printf 'printer'; return ;;
+    *camera*) printf 'camera'; return ;;
+    *tablet*|*pen*) printf 'tablet'; return ;;
+    *remote*) printf 'remote'; return ;;
+    esac
+    if [[ "$class_hex" =~ ^0[xX]([0-9A-Fa-f]+)$ ]]; then
+        cod=$(( 16#${BASH_REMATCH[1]} ))
+        major=$(( (cod >> 8) & 31 ))
+        minor=$(( (cod >> 2) & 63 ))
+        case "$major" in
+        1)
+            case "$minor" in
+            6|7) printf 'tablet' ;;
+            *) printf 'computer' ;;
+            esac
+            return ;;
+        2) printf 'phone'; return ;;
+        3) printf 'network'; return ;;
+        4)
+            case "$minor" in
+            1|2|6) printf 'headphones' ;;
+            *) printf 'speaker' ;;
+            esac
+            return ;;
+        5)
+            case "$minor" in
+            0x10|0x30) printf 'keyboard' ;;
+            0x20) printf 'mouse' ;;
+            1|2) printf 'controller' ;;
+            3) printf 'remote' ;;
+            5|7) printf 'tablet' ;;
+            *) printf 'unknown' ;;
+            esac
+            return ;;
+        6)
+            case "$minor" in
+            1) printf 'tv' ;;
+            2|3) printf 'camera' ;;
+            4) printf 'printer' ;;
+            *) printf 'unknown' ;;
+            esac
+            return ;;
+        7) printf 'watch'; return ;;
+        8)
+            case "$minor" in
+            4) printf 'controller' ;;
+            *) printf 'unknown' ;;
+            esac
+            return ;;
+        esac
+    fi
+    case "$name" in
+    *" tv"*|tv*|*television*|*"smart tv"*) printf 'tv' ;;
+    *controller*|*gamepad*|*dualsense*|*dualshock*|*xbox*|*"switch pro"*) printf 'controller' ;;
+    *headphone*|*headset*|*airpods*|*buds*) printf 'headphones' ;;
+    *keyboard*) printf 'keyboard' ;;
+    *mouse*) printf 'mouse' ;;
+    *speaker*|*soundbar*|*echo*|*homepod*) printf 'speaker' ;;
+    *phone*|*iphone*|*galaxy*|*pixel*) printf 'phone' ;;
+    *watch*) printf 'watch' ;;
+    *printer*) printf 'printer' ;;
+    *camera*|*webcam*) printf 'camera' ;;
+    *tablet*|*ipad*) printf 'tablet' ;;
+    *remote*) printf 'remote' ;;
+    *laptop*|*desktop*|*thinkpad*|*macbook*) printf 'computer' ;;
+    *) printf 'unknown' ;;
+    esac
 }
 
 cmd_snapshot() {
@@ -293,7 +423,7 @@ cmd_snapshot() {
 
     while IFS= read -r line; do
         [[ "$line" == Device\ * ]] || continue
-        local mac name info paired=0 connected=0 info_name
+        local mac name info paired=0 connected=0 info_name info_icon="" info_class="" kind
         read -r _ mac name <<<"$line"
         [[ "$mac" =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]] || continue
         info="$(timeout 2 bluetoothctl info "$mac" 2>/dev/null)"
@@ -301,14 +431,28 @@ cmd_snapshot() {
         [[ "$info" =~ Connected:\ yes ]] && connected=1
         info_name=""
         while IFS= read -r info_line; do
-            if [[ "$info_line" =~ ^[[:space:]]*Name:[[:space:]]*(.*)$ ]]; then
-                info_name="${BASH_REMATCH[1]}"
-                break
-            fi
+            case "$info_line" in
+            [[:space:]]*Name:*)
+                [[ -z "$info_name" ]] && info_name="${info_line#*Name:}"
+                ;;
+            [[:space:]]*Icon:*)
+                info_icon="${info_line#*Icon:}"
+                ;;
+            [[:space:]]*Class:*)
+                info_class="${info_line#*Class:}"
+                ;;
+            esac
         done <<<"$info"
+        info_name="${info_name#"${info_name%%[![:space:]]*}"}"
+        info_name="${info_name%"${info_name##*[![:space:]]}"}"
         [[ -n "$info_name" ]] && name="$info_name"
+        info_icon="${info_icon#"${info_icon%%[![:space:]]*}"}"
+        info_icon="${info_icon%"${info_icon##*[![:space:]]}"}"
+        info_class="${info_class#"${info_class%%[![:space:]]*}"}"
+        info_class="${info_class%% *}"
+        kind="$(bt_device_kind "$info_icon" "$info_class" "$name")"
         cleanvar c_bt_name "$name"
-        printf 'bt\t%s\t%s\t%s\t%s\n' "$mac" "$c_bt_name" "$paired" "$connected"
+        printf 'bt\t%s\t%s\t%s\t%s\t%s\n' "$mac" "$c_bt_name" "$paired" "$connected" "$kind"
     done < <(timeout 3 bluetoothctl devices 2>/dev/null)
 
     # --- Audio ---
@@ -365,6 +509,7 @@ import glob
 import json
 import os
 import queue
+import re
 import signal
 import subprocess
 import sys
@@ -418,6 +563,59 @@ def channel_volume(volume):
         return 0
 
 
+def bluetooth_name(sink_name, fallback=""):
+    match = re.search(r"([0-9A-Fa-f]{2}(?:[_:][0-9A-Fa-f]{2}){5})", sink_name or "")
+    if match:
+        mac = match.group(1).replace("_", ":")
+        for line in run(["bluetoothctl", "info", mac], timeout=1.5).splitlines():
+            stripped = line.strip()
+            if stripped.startswith("Name:"):
+                value = stripped.split(":", 1)[1].strip()
+                if value:
+                    return value
+    return fallback
+
+
+def classify_sink(item):
+    name = str(item.get("name") or "")
+    props = item.get("properties") or {}
+    active = item.get("active_port") or ""
+    port_text = ""
+    for port in item.get("ports") or []:
+        if port.get("name") == active:
+            port_text = str(port.get("type") or "") + " " + str(port.get("description") or "")
+            break
+    all_text = " ".join([
+        name,
+        str(props.get("device.api") or ""),
+        str(props.get("device.bus") or ""),
+        str(props.get("device.icon_name") or ""),
+    ]).lower()
+    port_all = (port_text + " " + str(props.get("device.form_factor") or "") + " " + name).lower()
+    if any(token in all_text for token in ("bluez", "bluez5", "bluetooth")):
+        kind = "bluetooth"
+    elif "headphone" in port_all or "headset" in port_all:
+        kind = "headphones"
+    elif "hdmi" in port_all or "displayport" in port_all:
+        kind = "hdmi"
+    else:
+        kind = "speaker"
+    device_name = ""
+    for candidate in (props.get("device.description"), props.get("node.description"), item.get("description")):
+        text = str(candidate or "").strip()
+        if text and not text.lower().startswith(("bluez", "bluez_output", "bluez_sink")):
+            device_name = text
+            break
+    if kind == "bluetooth":
+        if not device_name or device_name == name:
+            device_name = bluetooth_name(name, device_name)
+        if not device_name:
+            device_name = str(item.get("description") or "")
+    else:
+        device_name = ""
+    return kind, device_name
+
+
 def read_audio():
     info = {}
     try:
@@ -438,25 +636,14 @@ def read_audio():
         sources = []
     sink = next((item for item in sinks if item.get("name") == default_sink), None) or {}
     source = next((item for item in sources if item.get("name") == default_source), None) or {}
-    def is_headphones(item):
-        active = item.get("active_port") or ""
-        parts = []
-        for port in item.get("ports") or []:
-            if port.get("name") == active:
-                parts.append(str(port.get("type") or ""))
-                parts.append(str(port.get("description") or ""))
-                break
-        props = item.get("properties") or {}
-        parts.append(str(props.get("device.form_factor") or ""))
-        parts.append(str(item.get("name") or ""))
-        text = " ".join(parts).lower()
-        return 1 if ("headphone" in text or "headset" in text) else 0
+    sink_type, sink_device = classify_sink(sink)
     return (
         channel_volume(sink.get("volume")),
         1 if sink.get("mute") else 0,
         default_sink,
         sink.get("description") or default_sink,
-        is_headphones(sink),
+        sink_type,
+        sink_device,
         channel_volume(source.get("volume")),
         1 if source.get("mute") else 0,
         default_source,
@@ -467,8 +654,9 @@ def read_audio():
 def emit_audio(state, last):
     if state == last:
         return last
-    out_vol, out_mute, sink, sink_desc, headphone, mic_vol, mic_mute, source, source_desc = state
-    emit("audio", out_vol, out_mute, sink, sink_desc, headphone)
+    (out_vol, out_mute, sink, sink_desc, sink_type, sink_device,
+     mic_vol, mic_mute, source, source_desc) = state
+    emit("audio", out_vol, out_mute, sink, sink_desc, sink_type, sink_device)
     emit("mic", mic_vol, mic_mute, source, source_desc)
     return state
 
@@ -825,6 +1013,24 @@ cmd_bt_pair() {
     local msg
     msg="$(clean "$out")"
     [[ -n "$msg" ]] || msg="could not pair with $mac"
+    fail "$msg"
+}
+
+cmd_bt_forget() {
+    local mac="${1:-}"
+    need_arg "$mac" "device address"
+    valid_mac "$mac" || fail "invalid device address"
+    timeout 8 bluetoothctl disconnect "$mac" >/dev/null 2>&1 || true
+    local out status
+    out="$(timeout 10 bluetoothctl remove "$mac" 2>&1)"
+    status=$?
+    if (( status == 0 )) && [[ "$out" == *removed* || "$out" == *Removed* ]]; then
+        ok "Device forgotten"
+        return
+    fi
+    local msg
+    msg="$(clean "$out")"
+    [[ -n "$msg" ]] || msg="could not forget $mac"
     fail "$msg"
 }
 
@@ -1280,7 +1486,7 @@ usage: quickshell-controlcenter.sh <command> [args]
   snapshot | live-snapshot | live-watch
   wifi-toggle | wifi-rescan | wifi-connect <ssid> [password] | wifi-disconnect
   wifi-password <ssid> <new-password> | wifi-forget <ssid>
-  bt-toggle | bt-scan | bt-connect <mac> | bt-disconnect <mac> | bt-pair <mac>
+  bt-toggle | bt-scan | bt-connect <mac> | bt-disconnect <mac> | bt-pair <mac> | bt-forget <mac>
   audio-volume <0-100> | audio-mute-toggle | mic-volume <0-100> | mic-mute-toggle
   sink-set <name> | source-set <name>
   brightness <0-100> | touchpad-toggle | airplane-toggle
@@ -1310,6 +1516,7 @@ bt-scan) cmd_bt_scan ;;
 bt-connect) cmd_bt_connect "$@" ;;
 bt-disconnect) cmd_bt_disconnect "$@" ;;
 bt-pair) cmd_bt_pair "$@" ;;
+bt-forget) cmd_bt_forget "$@" ;;
 audio-volume) cmd_audio_volume "${1:-}" ;;
 audio-mute-toggle) cmd_audio_mute_toggle ;;
 mic-volume) cmd_mic_volume "${1:-}" ;;
