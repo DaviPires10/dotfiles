@@ -14,6 +14,7 @@ Rectangle {
     property bool primary: false
     property bool compact: true
     property bool hovered: buttonMouse.containsMouse
+    readonly property bool pressed: buttonMouse.pressed
 
     signal activated
 
@@ -25,11 +26,14 @@ Rectangle {
     Accessible.description: root.accessibleDescription
     Accessible.onPressAction: root.requestActivation()
     color: !root.enabled ? Theme.controlDisabledFill
+        : root.pressed ? (root.primary ? Theme.accentSecondary
+            : root.danger ? Theme.dangerSurface : Theme.controlSelectedFill)
         : root.danger ? (root.hovered ? Theme.controlHoverFill : Theme.controlNormalFill)
         : root.primary ? (root.hovered ? Theme.accentSecondary : Theme.accent)
         : root.hovered ? Theme.controlHoverFill : Theme.controlNormalFill
     border.color: root.activeFocus ? (root.primary ? Theme.textStrong : Theme.controlFocusBorder)
         : !root.enabled ? Theme.controlDisabledBorder
+        : root.pressed ? (root.primary ? Theme.textStrong : Theme.controlSelectedBorder)
         : root.danger ? Theme.danger
         : root.primary ? Theme.accent
         : root.hovered ? Theme.controlHoverBorder : Theme.controlNormalBorder
