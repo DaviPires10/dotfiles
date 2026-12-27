@@ -29,6 +29,10 @@ Script options (`rofiStyle`, `rofiScale`, wallpaper path, dcol curve, etc.) live
 the top of `.local/share/bin/globalcontrol.sh`. The dcol templates live beside
 the configs they drive: `.config/polybar/polybar.dcol` and `.config/rofi/rofi.dcol`.
 
+## Background
+
+These dotfiles began as my original Hyprland configs. Once Hyprland moved to Lua, I switched to i3 and adapted many of the scripts to keep the behavior I was used to. Later, I gave AI a chance to recreate the SwayNC panel using Quickshell, then added more useful widgets.
+
 ## Inspiration
 
 - [JaKooLit Hyprland-Dots](https://github.com/JaKooLit/Hyprland-Dots)
