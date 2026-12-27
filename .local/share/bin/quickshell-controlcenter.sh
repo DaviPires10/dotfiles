@@ -57,6 +57,18 @@ wifi_active_device() {
         awk -F: '$2 == "wifi" && $3 ~ /^connected/ { print $1; exit }'
 }
 
+# Saved connection profile UUIDs whose wireless SSID matches the argument.
+wifi_profile_uuids() {
+    local ssid="${1:-}" uuid profile_ssid
+    [[ -n "$ssid" ]] || return 0
+    while IFS= read -r uuid; do
+        [[ -n "$uuid" ]] || continue
+        profile_ssid="$(timeout 2 nmcli -g 802-11-wireless.ssid connection show "$uuid" 2>/dev/null | head -n1)"
+        [[ "$profile_ssid" == "$ssid" ]] && printf '%s\n' "$uuid"
+    done < <(timeout 3 nmcli -t -f UUID,TYPE connection show 2>/dev/null |
+        awk -F: '$2 == "802-11-wireless" { print $1 }')
+}
+
 emit_brightness_state() {
     local brightness_val=-1 dir current maximum
     for dir in /sys/class/backlight/*; do
@@ -639,6 +651,71 @@ cmd_wifi_disconnect() {
     ok "Disconnected"
 }
 
+cmd_wifi_password() {
+    local ssid="${1:-}" password="${2:-}"
+    need_arg "$ssid" "network name"
+    need_arg "$password" "new password"
+    local uuids=() uuid out active_uuid="" status
+    while IFS= read -r uuid; do
+        [[ -n "$uuid" ]] && uuids+=("$uuid")
+    done < <(wifi_profile_uuids "$ssid")
+    (( ${#uuids[@]} > 0 )) || fail "no saved network named $ssid"
+
+    local active_uuids
+    active_uuids="$(timeout 3 nmcli -t -f UUID connection show --active 2>/dev/null)"
+    for uuid in "${uuids[@]}"; do
+        out="$(timeout 10 nmcli connection modify "$uuid" wifi-sec.psk "$password" 2>&1)"
+        status=$?
+        if (( status != 0 )); then
+            local msg
+            msg="$(clean "$out")"
+            [[ -n "$msg" ]] || msg="could not update password for $ssid"
+            fail "$msg"
+        fi
+        if grep -Fxq "$uuid" <<<"$active_uuids"; then
+            active_uuid="$uuid"
+        fi
+    done
+
+    if [[ -n "$active_uuid" ]]; then
+        out="$(timeout 30 nmcli --wait 25 connection up "$active_uuid" 2>&1)"
+        status=$?
+        if (( status != 0 )); then
+            local msg
+            msg="$(clean "$out")"
+            [[ -n "$msg" ]] || msg="could not reconnect to $ssid"
+            [[ "$msg" == *"Error:"* ]] || msg="Error: $msg"
+            fail "$msg"
+        fi
+        ok "Password updated and reconnected to $ssid"
+    else
+        ok "Password updated for $ssid"
+    fi
+}
+
+cmd_wifi_forget() {
+    local ssid="${1:-}"
+    need_arg "$ssid" "network name"
+    local uuids=() uuid deleted=0 out status
+    while IFS= read -r uuid; do
+        [[ -n "$uuid" ]] && uuids+=("$uuid")
+    done < <(wifi_profile_uuids "$ssid")
+    (( ${#uuids[@]} > 0 )) || fail "no saved network named $ssid"
+
+    for uuid in "${uuids[@]}"; do
+        out="$(timeout 10 nmcli connection delete "$uuid" 2>&1)"
+        status=$?
+        if (( status != 0 )); then
+            local msg
+            msg="$(clean "$out")"
+            [[ -n "$msg" ]] || msg="could not forget $ssid"
+            fail "$msg"
+        fi
+        deleted=$((deleted + 1))
+    done
+    (( deleted > 0 )) && ok "Forgot $ssid"
+}
+
 # --- Bluetooth actions ---
 
 bt_powered() {
@@ -1171,6 +1248,7 @@ usage() {
 usage: quickshell-controlcenter.sh <command> [args]
   snapshot | live-snapshot | live-watch
   wifi-toggle | wifi-rescan | wifi-connect <ssid> [password] | wifi-disconnect
+  wifi-password <ssid> <new-password> | wifi-forget <ssid>
   bt-toggle | bt-scan | bt-connect <mac> | bt-disconnect <mac> | bt-pair <mac>
   audio-volume <0-100> | audio-mute-toggle | mic-volume <0-100> | mic-mute-toggle
   sink-set <name> | source-set <name>
@@ -1194,6 +1272,8 @@ wifi-toggle) cmd_wifi_toggle ;;
 wifi-rescan) cmd_wifi_rescan ;;
 wifi-connect) cmd_wifi_connect "$@" ;;
 wifi-disconnect) cmd_wifi_disconnect ;;
+wifi-password) cmd_wifi_password "$@" ;;
+wifi-forget) cmd_wifi_forget "$@" ;;
 bt-toggle) cmd_bt_toggle ;;
 bt-scan) cmd_bt_scan ;;
 bt-connect) cmd_bt_connect "$@" ;;

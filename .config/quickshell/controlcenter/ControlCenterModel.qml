@@ -338,6 +338,7 @@ Scope {
         } else if (label === "bt-toggle") {
             root.settlePolls = Math.max(root.settlePolls, 8);
         } else if (label === "wifi-connect" || label === "wifi-disconnect"
+                   || label === "wifi-password" || label === "wifi-forget"
                    || label === "bt-connect" || label === "bt-disconnect"
                    || label === "bt-pair") {
             root.settlePolls = Math.max(root.settlePolls, 6);
@@ -358,6 +359,10 @@ Scope {
         root.runAction(args);
     }
     function disconnectWifi() { root.runAction(["wifi-disconnect"]); }
+    function changeWifiPassword(ssid, password) {
+        root.runAction(["wifi-password", ssid, password]);
+    }
+    function forgetWifi(ssid) { root.runAction(["wifi-forget", ssid]); }
 
     function toggleBluetooth() {
         if (root.busy) return;

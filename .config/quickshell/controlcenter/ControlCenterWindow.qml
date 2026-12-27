@@ -16,6 +16,8 @@ ClickAwayPopup {
 
     property string passwordSsid: ""
     property string passwordText: ""
+    property string passwordMode: "connect"
+    property string networkMenuSsid: ""
     property string armedAction: ""
 
     visible: root.controlCenterModel.visible
@@ -33,6 +35,8 @@ ClickAwayPopup {
         if (visible) {
             root.passwordSsid = "";
             root.passwordText = "";
+            root.passwordMode = "connect";
+            root.networkMenuSsid = "";
             root.armedAction = "";
             Qt.callLater(function() { controlCard.forceActiveFocus(); });
         }
@@ -44,6 +48,8 @@ ClickAwayPopup {
         function onPageChanged() {
             root.passwordSsid = "";
             root.passwordText = "";
+            root.passwordMode = "connect";
+            root.networkMenuSsid = "";
             root.armedAction = "";
             menuFlick.contentY = 0;
             Qt.callLater(function() { controlCard.forceActiveFocus(); });
@@ -107,9 +113,12 @@ ClickAwayPopup {
 
     function requestNetwork(network) {
         if (root.controlCenterModel.busy) return;
+        root.networkMenuSsid = "";
+        root.passwordMode = "connect";
         if (network.security.length > 0 && !network.saved) {
             root.passwordText = "";
-            root.passwordSsid = network.ssid;
+            root.passwordSsid = "";
+            Qt.callLater(function() { root.passwordSsid = network.ssid; });
         } else {
             root.passwordSsid = "";
             root.passwordText = "";
@@ -117,12 +126,42 @@ ClickAwayPopup {
         }
     }
 
+    function toggleNetworkMenu(ssid) {
+        root.networkMenuSsid = root.networkMenuSsid === ssid ? "" : ssid;
+    }
+
+    function networkHasMenu(network) {
+        return network.saved || (network.security.length > 0 && network.inUse);
+    }
+
+    function openPasswordPrompt(ssid, mode) {
+        root.networkMenuSsid = "";
+        root.passwordSsid = "";
+        root.passwordText = "";
+        root.passwordMode = mode;
+        Qt.callLater(function() { root.passwordSsid = ssid; });
+    }
+
+    function clearPasswordPrompt() {
+        root.passwordSsid = "";
+        root.passwordText = "";
+        root.passwordMode = "connect";
+    }
+
+    function forgetNetwork(network) {
+        if (root.controlCenterModel.busy) return;
+        root.networkMenuSsid = "";
+        if (root.passwordSsid === network.ssid) root.clearPasswordPrompt();
+        root.controlCenterModel.forgetWifi(network.ssid);
+    }
+
     function submitPassword(ssid) {
         if (root.controlCenterModel.busy || root.passwordText.length === 0) return;
         const password = root.passwordText;
-        root.passwordSsid = "";
-        root.passwordText = "";
-        root.controlCenterModel.connectWifi(ssid, password);
+        const mode = root.passwordMode;
+        root.clearPasswordPrompt();
+        if (mode === "change") root.controlCenterModel.changeWifiPassword(ssid, password);
+        else root.controlCenterModel.connectWifi(ssid, password);
     }
 
     function launchPicker(id) {
@@ -154,6 +193,42 @@ ClickAwayPopup {
         return security.replace("WPA1 WPA2", "WPA2");
     }
 
+    component NetworkMenuItem: Rectangle {
+        id: menuItem
+
+        property string label: ""
+        property bool danger: false
+
+        signal activated
+
+        Layout.fillWidth: true
+        implicitHeight: 30
+        radius: Theme.controlRadius
+        color: menuItemMouse.containsMouse ? Theme.menuHoverBackground : Theme.transparent
+
+        UiText {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: Theme.controlPaddingX
+            anchors.rightMargin: Theme.controlPaddingX
+            anchors.verticalCenter: parent.verticalCenter
+            text: menuItem.label
+            color: menuItem.danger ? Theme.danger
+                : menuItemMouse.containsMouse ? Theme.menuHoverText : Theme.menuText
+            font.pixelSize: Theme.fontBodySmallSize
+            elide: Text.ElideRight
+        }
+
+        MouseArea {
+            id: menuItemMouse
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: menuItem.activated()
+        }
+    }
+
     component QuickTile: Rectangle {
         id: tile
 
@@ -163,6 +238,7 @@ ClickAwayPopup {
         property bool active: false
 
         signal activated
+        signal rightClicked
 
         Layout.fillWidth: true
         implicitHeight: 54
@@ -227,9 +303,11 @@ ClickAwayPopup {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: {
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: event => {
                 tile.forceActiveFocus();
-                tile.activated();
+                if (event.button === Qt.RightButton) tile.rightClicked();
+                else tile.activated();
             }
         }
     }
@@ -421,6 +499,7 @@ ClickAwayPopup {
                             active: root.controlCenterModel.wifiEnabled
                             detail: root.wifiDetail()
                             onActivated: root.controlCenterModel.toggleWifi()
+                            onRightClicked: root.controlCenterModel.setPage("network")
                         }
 
                         QuickTile {
@@ -429,6 +508,7 @@ ClickAwayPopup {
                             active: root.controlCenterModel.bluetoothPowered
                             detail: root.bluetoothDetail()
                             onActivated: root.controlCenterModel.toggleBluetooth()
+                            onRightClicked: root.controlCenterModel.setPage("bluetooth")
                         }
 
                         QuickTile {
@@ -796,13 +876,6 @@ ClickAwayPopup {
                                     anchors.rightMargin: 6
                                     spacing: 8
 
-                                    IconText {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        text: Icons.wifi
-                                        color: networkDelegate.modelData.inUse ? Theme.textStrong : Theme.textMuted
-                                        font.pixelSize: Theme.fontBodySize
-                                    }
-
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 0
@@ -840,6 +913,73 @@ ClickAwayPopup {
                                                 root.requestNetwork(networkDelegate.modelData);
                                         }
                                     }
+
+                                    Rectangle {
+                                        visible: root.networkHasMenu(networkDelegate.modelData)
+                                        Layout.preferredWidth: Theme.closeButtonSize - Theme.listSpacing
+                                        Layout.preferredHeight: Theme.closeButtonSize - Theme.listSpacing
+                                        radius: Theme.controlRadius
+                                        color: menuButtonMouse.containsMouse
+                                            ? Theme.controlHoverFill : Theme.transparent
+                                        border.color: root.networkMenuSsid === networkDelegate.modelData.ssid
+                                            ? Theme.accent
+                                            : menuButtonMouse.containsMouse
+                                                ? Theme.controlHoverBorder : Theme.controlNormalBorder
+                                        border.width: Theme.controlBorderWidth
+
+                                        IconText {
+                                            anchors.centerIn: parent
+                                            text: Icons.moreVertical
+                                            color: menuButtonMouse.containsMouse
+                                                ? Theme.controlHoverText : Theme.menuMutedText
+                                            font.pixelSize: Theme.fontBodySmallSize
+                                        }
+
+                                        MouseArea {
+                                            id: menuButtonMouse
+
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.toggleNetworkMenu(networkDelegate.modelData.ssid)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                visible: root.networkMenuSsid === networkDelegate.modelData.ssid
+                                implicitHeight: visible ? networkMenuColumn.implicitHeight + 10 : 0
+                                radius: Theme.smallRadius
+                                color: Theme.bg
+                                border.color: Theme.borderStrong
+                                border.width: Theme.controlBorderWidth
+
+                                ColumnLayout {
+                                    id: networkMenuColumn
+
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 5
+                                    spacing: Theme.spacingXxs
+
+                                    NetworkMenuItem {
+                                        visible: networkDelegate.modelData.security.length > 0
+                                            && (networkDelegate.modelData.saved
+                                                || networkDelegate.modelData.inUse)
+                                        label: "Change password"
+                                        onActivated: root.openPasswordPrompt(
+                                            networkDelegate.modelData.ssid, "change")
+                                    }
+
+                                    NetworkMenuItem {
+                                        visible: networkDelegate.modelData.saved
+                                        label: "Forget network"
+                                        danger: true
+                                        onActivated: root.forgetNetwork(networkDelegate.modelData)
+                                    }
                                 }
                             }
 
@@ -865,20 +1005,6 @@ ClickAwayPopup {
                                         border.color: passwordInput.activeFocus
                                             ? Theme.accent : Theme.controlNormalBorder
                                         border.width: Theme.controlBorderWidth
-
-                                        Text {
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.leftMargin: 8
-                                            anchors.rightMargin: 8
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            visible: passwordInput.text.length === 0
-                                            text: "Password for " + networkDelegate.modelData.ssid
-                                            color: Theme.placeholder
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontBodySmallSize
-                                            elide: Text.ElideRight
-                                        }
 
                                         TextInput {
                                             id: passwordInput
@@ -906,10 +1032,27 @@ ClickAwayPopup {
                                                 }
                                             }
                                         }
+
+                                        Text {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            z: 1
+                                            visible: passwordInput.text.length === 0
+                                            text: (root.passwordMode === "change"
+                                                ? "New password for " : "Password for ")
+                                                + networkDelegate.modelData.ssid
+                                            color: Theme.placeholder
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontBodySmallSize
+                                            elide: Text.ElideRight
+                                        }
                                     }
 
                                     ShellButton {
-                                        label: "Connect"
+                                        label: root.passwordMode === "change" ? "Save" : "Connect"
                                         enabled: root.passwordText.length > 0
                                             && !root.controlCenterModel.busy
                                         onActivated: root.submitPassword(networkDelegate.modelData.ssid)
@@ -917,10 +1060,7 @@ ClickAwayPopup {
 
                                     ShellButton {
                                         label: "Cancel"
-                                        onActivated: {
-                                            root.passwordSsid = "";
-                                            root.passwordText = "";
-                                        }
+                                        onActivated: root.clearPasswordPrompt()
                                     }
                                 }
                             }
