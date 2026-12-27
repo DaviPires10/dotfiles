@@ -492,6 +492,8 @@ ClickAwayPopup {
                 onCloseRequested: root.controlCenterModel.close()
             }
 
+            PanelSeparator {}
+
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -549,8 +551,6 @@ ClickAwayPopup {
                         wrapMode: Text.Wrap
                     }
                 }
-
-                PanelSeparator {}
 
                 // ---------------- Overview ----------------
                 ColumnLayout {
