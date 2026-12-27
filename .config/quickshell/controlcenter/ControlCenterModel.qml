@@ -46,6 +46,7 @@ Scope {
     property string username: ""
 
     property bool snapshotQueued: false
+    property real lastSnapshotAt: 0
     property int scanPolls: 0
     property int rescanPolls: 0
     property int settlePolls: 0
@@ -55,7 +56,7 @@ Scope {
         root.page = "overview";
         root.message = "";
         root.messageIsError = false;
-        root.refresh();
+        root.refreshIfStale(30000);
         root.startWatch();
     }
 
@@ -83,7 +84,7 @@ Scope {
         root.page = name;
         root.message = "";
         root.messageIsError = false;
-        root.refresh();
+        root.refreshIfStale(30000);
         root.startWatch();
     }
 
@@ -92,15 +93,16 @@ Scope {
         root.page = name;
         root.message = "";
         root.messageIsError = false;
-        root.refresh();
+        root.refreshIfStale(30000);
         root.startWatch();
     }
 
     function startWatch() {
-        if (!watchProcess.running) watchProcess.running = true;
+        if (!watchProcess.running) watchStartTimer.restart();
     }
 
     function stopWatch() {
+        watchStartTimer.stop();
         watchRestart.stop();
         if (watchProcess.running) watchProcess.running = false;
     }
@@ -111,6 +113,16 @@ Scope {
             return;
         }
         snapshotProcess.running = true;
+    }
+
+    // A prewarmed snapshot is already fresh; opening the panel shouldn't
+    // spawn another batch of probes unless the cache has actually aged out.
+    function refreshIfStale(maxAgeMs) {
+        if (snapshotProcess.running) return;
+        if (root.lastSnapshotAt > 0
+                && Date.now() - root.lastSnapshotAt < maxAgeMs)
+            return;
+        root.refresh();
     }
 
     function applySnapshot(text) {
@@ -407,6 +419,7 @@ Scope {
         onExited: (exitCode, exitStatus) => {
             if (exitStatus === 0 && exitCode === 0) {
                 root.applySnapshot(snapshotOutput.text);
+                root.lastSnapshotAt = Date.now();
             } else {
                 const detail = snapshotError.text.trim();
                 root.message = detail.length > 0 ? detail : "Unable to read system state";
@@ -431,6 +444,18 @@ Scope {
         }
         onExited: (exitCode, exitStatus) => {
             if (root.visible) watchRestart.restart();
+        }
+    }
+
+    // Let the panel paint before spawning the watcher, so opening the control
+    // center doesn't contend with Python's startup burst.
+    Timer {
+        id: watchStartTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (root.visible && !watchProcess.running)
+                watchProcess.running = true;
         }
     }
 
@@ -495,9 +520,18 @@ Scope {
     }
 
     Component.onCompleted: {
-        // Prewarm the state cache so first open renders live values immediately.
         Quickshell.execDetached(["mkdir", "-p", root.cacheDir]);
-        root.refresh();
+    }
+
+    // Delay the first prewarm so shell launch isn't competing with a snapshot.
+    Timer {
+        interval: 1200
+        repeat: false
+        running: true
+        onTriggered: {
+            if (!root.visible && root.lastSnapshotAt === 0)
+                root.refresh();
+        }
     }
 
     Timer {

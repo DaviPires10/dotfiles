@@ -58,20 +58,35 @@ wifi_active_device() {
 }
 
 emit_brightness_state() {
-    local brightness_val=""
-    brightness_val="$(timeout 2 brightnessctl -m 2>/dev/null |
-        awk -F, 'NR == 1 { gsub(/%/, "", $4); print $4 }')"
-    [[ "$brightness_val" =~ ^[0-9]+$ ]] || brightness_val=-1
+    local brightness_val=-1 dir current maximum
+    for dir in /sys/class/backlight/*; do
+        [[ -r "$dir/brightness" && -r "$dir/max_brightness" ]] || continue
+        current="$(<"$dir/brightness")" || continue
+        maximum="$(<"$dir/max_brightness")" || continue
+        if [[ "$current" =~ ^[0-9]+$ && "$maximum" =~ ^[0-9]+$ ]] && (( maximum > 0 )); then
+            brightness_val=$(( (current * 100 + maximum / 2) / maximum ))
+            (( brightness_val < 0 )) && brightness_val=0
+            (( brightness_val > 100 )) && brightness_val=100
+            break
+        fi
+    done
+    if (( brightness_val < 0 )) && command -v brightnessctl >/dev/null 2>&1; then
+        brightness_val="$(timeout 2 brightnessctl -m 2>/dev/null |
+            awk -F, 'NR == 1 { gsub(/%/, "", $4); print $4 }')"
+        [[ "$brightness_val" =~ ^[0-9]+$ ]] || brightness_val=-1
+    fi
     printf 'brightness\t%s\n' "$brightness_val"
 }
 
 emit_airplane_state() {
-    local total=0 blocked=0 soft
-    while IFS= read -r soft; do
-        [[ -n "$soft" ]] || continue
+    local total=0 blocked=0 dir soft
+    for dir in /sys/class/rfkill/rfkill*; do
+        [[ -r "$dir/soft" ]] || continue
+        soft="$(<"$dir/soft")" || continue
+        [[ "$soft" =~ ^[0-9]+$ ]] || continue
         total=$((total + 1))
-        [[ "$soft" == "blocked" ]] && blocked=$((blocked + 1))
-    done < <(timeout 2 rfkill -n -o SOFT 2>/dev/null)
+        (( soft == 1 )) && blocked=$((blocked + 1))
+    done
     local airplane=0
     (( total > 0 && blocked == total )) && airplane=1
     printf 'airplane\t%s\n' "$airplane"
@@ -481,8 +496,20 @@ def read_radio(prev_wifi_on):
         break
     bt_on = 1 if bluez_bool("Powered") else 0
     bt_disc = 1 if bluez_bool("Discovering") else 0
-    soft = run(["rfkill", "-n", "-o", "SOFT"], timeout=1.0).split()
-    airplane = 1 if soft and all(state == "blocked" for state in soft) else 0
+    airplane = 1
+    rfkill_seen = 0
+    for path in glob.glob("/sys/class/rfkill/rfkill*/soft"):
+        try:
+            with open(path) as handle:
+                soft = int(handle.read().strip())
+        except Exception:
+            continue
+        rfkill_seen += 1
+        if soft == 0:
+            airplane = 0
+            break
+    if rfkill_seen == 0:
+        airplane = 0
     power_raw = run(["busctl", "--system", "get-property", "net.hadess.PowerProfiles",
                      "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles",
                      "ActiveProfile"], timeout=1.0).strip()
@@ -1022,6 +1049,25 @@ cmd_focus_outside() {
 cmd_watch_popup() {
     local target="${1:-controlcenter}" method="${2:-close}"
     local px="${3:-0}" py="${4:-0}" pw="${5:-0}" ph="${6:-0}"
+    local src="$scr_dir/quickshell-watch-popup.c"
+    local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/quickshell"
+    local bin="$cache_dir/watch-popup" compiler
+    if [[ -r "$src" ]]; then
+        if [[ ! -x "$bin" || "$src" -nt "$bin" ]]; then
+            mkdir -p "$cache_dir" 2>/dev/null || true
+            for compiler in cc gcc; do
+                command -v "$compiler" >/dev/null 2>&1 || continue
+                if "$compiler" -O2 -s -o "$bin.tmp.$$" "$src" -lX11 -lXtst \
+                        2>/dev/null && mv -f "$bin.tmp.$$" "$bin"; then
+                    break
+                fi
+                rm -f "$bin.tmp.$$" 2>/dev/null || true
+            done
+        fi
+        if [[ -x "$bin" ]]; then
+            exec "$bin" "$target" "$method" "$px" "$py" "$pw" "$ph"
+        fi
+    fi
     command -v python3 >/dev/null 2>&1 || return 0
     exec python3 - "$target" "$method" "$px" "$py" "$pw" "$ph" <<'PY'
 import ctypes
