@@ -479,31 +479,39 @@ ClickAwayPopup {
             }
         }
 
-        Flickable {
-            id: menuFlick
-
+        ColumnLayout {
             anchors.fill: parent
-            anchors.rightMargin: scrollBar.needed ? Theme.spacingHuge : 0
-            contentWidth: width
-            contentHeight: contentColumn.implicitHeight
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            flickableDirection: Flickable.VerticalFlick
+            spacing: Theme.spacingLg
 
-            ColumnLayout {
-                id: contentColumn
+            MenuHeader {
+                Layout.fillWidth: true
+                title: root.pageTitle()
+                showBack: root.controlCenterModel.page !== "overview"
+                titleLetterSpacing: root.controlCenterModel.page === "overview" ? 2 : 1
+                onBackRequested: root.controlCenterModel.setPage("overview")
+                onCloseRequested: root.controlCenterModel.close()
+            }
 
-                width: menuFlick.width
-                spacing: Theme.spacingLg
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
 
-                MenuHeader {
-                    Layout.fillWidth: true
-                    title: root.pageTitle()
-                    showBack: root.controlCenterModel.page !== "overview"
-                    titleLetterSpacing: root.controlCenterModel.page === "overview" ? 2 : 1
-                    onBackRequested: root.controlCenterModel.setPage("overview")
-                    onCloseRequested: root.controlCenterModel.close()
-                }
+                Flickable {
+                    id: menuFlick
+
+                    anchors.fill: parent
+                    anchors.rightMargin: scrollBar.needed ? Theme.spacingHuge : 0
+                    contentWidth: width
+                    contentHeight: contentColumn.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+
+                    ColumnLayout {
+                        id: contentColumn
+
+                        width: menuFlick.width
+                        spacing: Theme.spacingLg
 
                 Rectangle {
                     Layout.fillWidth: true
@@ -1695,17 +1703,19 @@ ClickAwayPopup {
                     }
                 }
 
+                    }
+                }
+
+                PanelScrollBar {
+                    id: scrollBar
+
+                    flickable: menuFlick
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.scaledSize(2)
+                }
             }
-        }
-
-        PanelScrollBar {
-            id: scrollBar
-
-            flickable: menuFlick
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.scaledSize(2)
         }
     }
 }
