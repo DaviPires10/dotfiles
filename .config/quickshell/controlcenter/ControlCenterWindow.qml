@@ -471,6 +471,7 @@ ClickAwayPopup {
             id: menuFlick
 
             anchors.fill: parent
+            anchors.rightMargin: Theme.scaledSize(10)
             contentWidth: width
             contentHeight: contentColumn.implicitHeight
             clip: true
@@ -1707,6 +1708,14 @@ ClickAwayPopup {
                 }
 
             }
+        }
+
+        PanelScrollBar {
+            flickable: menuFlick
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.scaledSize(2)
         }
     }
 }
