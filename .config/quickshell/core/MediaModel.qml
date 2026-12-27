@@ -24,12 +24,7 @@ Singleton {
         for (let i = 0; i < items.length; i++) {
             if (items[i] && !root.isProxy(items[i])) real.push(items[i]);
         }
-        if (real.length > 0) return real;
-        const fallback = [];
-        for (let i = 0; i < items.length; i++) {
-            if (items[i]) fallback.push(items[i]);
-        }
-        return fallback;
+        return real;
     }
 
     function keyFor(player) {
