@@ -50,6 +50,12 @@ Rectangle {
             color: root.item.urgency === NotificationUrgency.Critical ? Theme.danger : Theme.accent
         }
 
+        NotificationAvatar {
+            Layout.alignment: Qt.AlignVCenter
+            imageSource: root.item.image || ""
+            iconSource: root.item.appIcon || ""
+        }
+
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.tightSpacing

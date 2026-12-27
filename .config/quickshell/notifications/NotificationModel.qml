@@ -155,6 +155,26 @@ Scope {
         return "normal";
     }
 
+    function inferredIconName(appName, desktopEntry) {
+        const key = ((appName || "") + " " + (desktopEntry || "")).toLowerCase();
+        if (key.includes("whatsapp") || key.includes("zapfast")) return "whatsapp";
+        if (key.includes("discord")) return "discord";
+        if (key.includes("telegram")) return "telegram";
+        if (key.includes("spotify")) return "spotify-client";
+        if (key.includes("firefox")) return "firefox";
+        if (desktopEntry && Quickshell.hasThemeIcon(desktopEntry)) return desktopEntry;
+        return "";
+    }
+
+    function resolveAppIcon(notification) {
+        let icon = String(notification.appIcon || "").trim();
+        if (!icon) icon = root.inferredIconName(notification.appName, notification.desktopEntry);
+        if (!icon) return "";
+        if (icon.startsWith("/") || icon.includes("://"))
+            return icon;
+        return Quickshell.iconPath(icon);
+    }
+
     function snapshot(notification, key) {
         const actions = (notification.actions || []).map(action => ({
             "identifier": action.identifier,
@@ -167,6 +187,8 @@ Scope {
             "appName": notification.appName || "Notification",
             "summary": notification.summary || "",
             "body": notification.body || "",
+            "image": String(notification.image || ""),
+            "appIcon": root.resolveAppIcon(notification),
             "urgency": notification.urgency,
             "urgencyName": root.urgencyName(notification.urgency),
             "actions": actions,
@@ -216,6 +238,9 @@ Scope {
         notification.appNameChanged.connect(scheduleRefresh);
         notification.summaryChanged.connect(scheduleRefresh);
         notification.bodyChanged.connect(scheduleRefresh);
+        notification.imageChanged.connect(scheduleRefresh);
+        notification.appIconChanged.connect(scheduleRefresh);
+        notification.desktopEntryChanged.connect(scheduleRefresh);
         watchedActions = (notification.actions || []).slice();
         for (const action of watchedActions) action.textChanged.connect(scheduleRefresh);
 
@@ -306,6 +331,8 @@ Scope {
             "appName": item.appName,
             "summary": item.summary,
             "body": item.body,
+            "image": item.image || "",
+            "appIcon": item.appIcon || "",
             "urgency": item.urgency,
             "urgencyName": item.urgencyName,
             "timestamp": Date.now()
@@ -354,12 +381,23 @@ Scope {
         return root.history.length > 0 ? root.history[0].summary : "";
     }
 
+    function stableImageSource(source) {
+        const value = String(source || "");
+        // Pixmap handles from image-data only live as long as the notification.
+        return value.startsWith("image://qsimage/") ? "" : value;
+    }
+
     function loadHistory() {
-        root.history = (historyFile.notifications || []).slice(0, root.maxHistory);
+        root.history = (historyFile.notifications || []).slice(0, root.maxHistory)
+            .map(entry => Object.assign({}, entry, {
+                "image": root.stableImageSource(entry.image)
+            }));
     }
 
     function saveHistory() {
-        historyFile.notifications = root.history;
+        historyFile.notifications = root.history.map(entry => Object.assign({}, entry, {
+            "image": root.stableImageSource(entry.image)
+        }));
         historyFile.writeAdapter();
     }
 
@@ -480,7 +518,7 @@ Scope {
         actionsSupported: true
         bodySupported: true
         bodyMarkupSupported: false
-        imageSupported: false
+        imageSupported: true
         persistenceSupported: true
 
         onNotification: notification => root.add(notification)

@@ -130,6 +130,12 @@ ClickAwayPopup {
                                     color: historyEntry.modelData.urgencyName === "critical" ? Theme.danger : Theme.accent
                                 }
 
+                                NotificationAvatar {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    imageSource: historyEntry.modelData.image || ""
+                                    iconSource: historyEntry.modelData.appIcon || ""
+                                }
+
                                 ColumnLayout {
                                     id: historyContent
 
