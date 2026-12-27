@@ -37,6 +37,7 @@ RowLayout {
         text: root.title.toUpperCase()
         color: Theme.menuText
         font.letterSpacing: root.titleLetterSpacing
+        font.bold: true
         elide: Text.ElideRight
     }
 

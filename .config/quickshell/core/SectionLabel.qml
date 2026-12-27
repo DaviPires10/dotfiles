@@ -10,7 +10,7 @@ Text {
     color: Theme.menuMutedText
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontBodySmallSize
-    font.bold: true
+    font.bold: false
     font.letterSpacing: Theme.panelMetaLetterSpacing
     elide: Text.ElideRight
 }
