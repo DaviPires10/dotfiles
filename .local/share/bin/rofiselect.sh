@@ -74,5 +74,5 @@ RofiSel=$(
 if [[ -n "${RofiSel}" ]]; then
     # Persist the choice directly in globalcontrol.sh (no separate config file).
     sed -i "s/^rofiStyle=.*/rofiStyle=\"${RofiSel}\"/" "${scrDir}/globalcontrol.sh"
-    notify-send -a "Rofi Style" -r 91190 -t 2200 -i "${rofiAssetDir}/style_${RofiSel}.png" "Rofi style ${RofiSel} applied"
+    notify-send -e -a "Rofi Style" -r 91190 -t 2200 -h string:x-quickshell-skip-history:1 -i "${rofiAssetDir}/style_${RofiSel}.png" "Style ${RofiSel} applied"
 fi

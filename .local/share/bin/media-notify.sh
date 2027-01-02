@@ -15,17 +15,22 @@ escape_markup() {
     printf '%s' "$value"
 }
 
-body="<b>$(escape_markup "$title")</b>"
+summary="${title:-Unknown track}"
+lines=()
 if [ -n "$artist" ]; then
-    body+="<br>$(escape_markup "$artist")"
+    lines+=("$(escape_markup "$artist")")
 fi
 detail="$(escape_markup "$player")"
 if [ -n "$position" ]; then
     detail+="${detail:+ · }$position"
 fi
 if [ -n "$detail" ]; then
-    body+="<br>$detail"
+    lines+=("$detail")
 fi
+body=""
+for line in "${lines[@]}"; do
+    body+="${body:+<br>}$line"
+done
 
 art=""
 cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/quickshell/media-art"
@@ -59,12 +64,15 @@ if [ -n "$art_url" ]; then
     fi
 fi
 
-args=(notify-send -a "Now Playing" -u low -t 3000
+args=(notify-send -e -a "Now Playing" -u low -t 3000
     -h "string:x-quickshell-media-player:1")
 if [ -n "$art" ]; then
     args+=(-h "string:image-path:$art")
 fi
-args+=("Now Playing" "$body")
+args+=("$summary")
+if [ -n "$body" ]; then
+    args+=("$body")
+fi
 
 status=0
 "${args[@]}" || status=$?

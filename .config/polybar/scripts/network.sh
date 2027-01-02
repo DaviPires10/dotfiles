@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 
-SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
+plain=0
+json=0
+for arg in "$@"; do
+    case "$arg" in
+        --plain) plain=1 ;;
+        --json) json=1 ;;
+        *)
+            printf 'usage: %s [--plain|--json]\n' "$0" >&2
+            exit 2
+            ;;
+    esac
+done
+
+SOURCE="${BASH_SOURCE[0]}"
+if [[ "$SOURCE" == */* ]]; then
+    SCRIPT_DIR="${SOURCE%/*}"
+else
+    SCRIPT_DIR="."
+fi
 INI_FILE="$SCRIPT_DIR/../colors.ini"
 
 foreground=""
@@ -26,6 +44,8 @@ ICON_ETHERNET="󰌘 "
 
 OUTPUT=""
 default_if=""
+network_type="disconnected"
+signal_percent=0
 
 while read -r iface destination _; do
     if [[ "$destination" == "00000000" ]]; then
@@ -44,6 +64,7 @@ else
 
     if [[ "$iftype" == "1" && ! -d "/sys/class/net/$default_if/wireless" ]]; then
         OUTPUT="$ICON_ETHERNET"
+        network_type="ethernet"
 
     elif [[ -d "/sys/class/net/$default_if/wireless" ]]; then
         quality=""
@@ -56,6 +77,9 @@ else
 
         if [[ -n "$quality" ]]; then
             percent=$(( quality * 100 / 70 ))
+            (( percent > 100 )) && percent=100
+            signal_percent=$percent
+            network_type="wifi"
             if   (( percent < 20 )); then OUTPUT="$WIFI_ICON_0"
             elif (( percent < 40 )); then OUTPUT="$WIFI_ICON_1"
             elif (( percent < 60 )); then OUTPUT="$WIFI_ICON_2"
@@ -70,4 +94,14 @@ else
     fi
 fi
 
-printf "%%{F%s}%s%%{F-}\n" "$FG_COLOR" "$OUTPUT"
+if (( json )); then
+    if [[ "$network_type" == "wifi" ]]; then
+        printf '{"type":"wifi","signal":%d}\n' "$signal_percent"
+    else
+        printf '{"type":"%s"}\n' "$network_type"
+    fi
+elif (( plain )); then
+    printf "%s\n" "$OUTPUT"
+else
+    printf "%%{F%s}%s%%{F-}\n" "$FG_COLOR" "$OUTPUT"
+fi

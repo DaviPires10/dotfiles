@@ -11,7 +11,7 @@ fi
 enabled="$(xinput list-props "${id}" | awk -F: '/Device Enabled/ {gsub(/[[:space:]]/, "", $2); print $2; exit}')"
 
 if [[ "${enabled}" == "1" ]]; then
-    xinput disable "${id}" && notify-send -u low "Touchpad disabled"
+    xinput disable "${id}" && notify-send -e -a "Touchpad" -u low -h string:x-quickshell-skip-history:1 "Touchpad disabled"
 else
-    xinput enable "${id}" && notify-send -u low "Touchpad enabled"
+    xinput enable "${id}" && notify-send -e -a "Touchpad" -u low -h string:x-quickshell-skip-history:1 "Touchpad enabled"
 fi

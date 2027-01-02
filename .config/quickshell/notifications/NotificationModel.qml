@@ -30,6 +30,8 @@ Scope {
     property int confirmedPopupTimeoutMs: 6000
 
     readonly property int criticalTimeoutMs: 10000
+    readonly property int batteryConnectedTimeoutMs: 3000
+    property int dismissedBatterySeverity: 0
     readonly property int maxVisible: 4
     readonly property int maxHistory: 50
     readonly property var popupTimeoutOptions: [4000, 6000, 10000]
@@ -210,20 +212,65 @@ Scope {
         return String(notification.appName || "") === "Now Playing";
     }
 
+    function batteryState(notification) {
+        if (!notification) return "";
+        const hints = notification.hints || {};
+        const raw = hints["x-quickshell-battery-state"];
+        if (raw === undefined || raw === null) return "";
+        const value = String(raw).toLowerCase();
+        if (value === "low" || value === "critical"
+                || value === "charging" || value === "full") return value;
+        return "";
+    }
+
+    function batteryLevel(notification) {
+        if (!notification) return -1;
+        const hints = notification.hints || {};
+        const raw = hints["x-quickshell-battery-level"];
+        if (raw === undefined || raw === null) return -1;
+        const value = Number(raw);
+        if (!Number.isFinite(value)) return -1;
+        return Math.max(0, Math.min(100, Math.round(value)));
+    }
+
+    function batteryAlertRank(state) {
+        if (state === "critical") return 2;
+        if (state === "low") return 1;
+        return 0;
+    }
+
+    function isBatteryConnectedState(state) {
+        return state === "charging" || state === "full";
+    }
+
     function shouldSkipHistory(notification) {
         if (!notification) return false;
+        if (notification.transient === true) return true;
         const hints = notification.hints || {};
         if (hints["x-quickshell-skip-history"] !== undefined) return true;
         if (root.isMediaNotification(notification)) return true;
+        if (root.batteryState(notification)) return true;
         return String(notification.appName || "") === "Wallpaper";
     }
 
-    function snapshot(notification, key) {
+    function snapshot(notification, key, previousBatteryLevel) {
         const actions = (notification.actions || []).map(action => ({
             "identifier": action.identifier,
             "text": action.text
         }));
         const critical = notification.urgency === NotificationUrgency.Critical;
+        const state = root.batteryState(notification);
+        const level = root.batteryLevel(notification);
+        const previousLevel = previousBatteryLevel !== undefined
+            && previousBatteryLevel !== null && previousBatteryLevel >= 0
+            ? previousBatteryLevel : 0;
+        let timeoutMs = critical && actions.length > 0 ? 0
+            : critical ? root.criticalTimeoutMs : root.popupTimeoutMs;
+        if (state === "low" || state === "critical") {
+            timeoutMs = 0;
+        } else if (root.isBatteryConnectedState(state)) {
+            timeoutMs = root.batteryConnectedTimeoutMs;
+        }
         return {
             "key": key,
             "notification": notification,
@@ -238,21 +285,37 @@ Scope {
             "hasDefaultAction": actions.some(action => action.identifier === "default"),
             "hasInlineReply": notification.hasInlineReply === true,
             "inlineReplyPlaceholder": notification.inlineReplyPlaceholder || "Reply...",
+            "batteryState": state,
+            "batteryLevel": level,
+            "batteryFromLevel": level >= 0 ? previousLevel : -1,
             "skipHistory": root.shouldSkipHistory(notification),
             // A critical notification that asks for a decision stays up until
             // the user answers or dismisses it.
-            "timeoutMs": critical && actions.length > 0 ? 0
-                : critical ? root.criticalTimeoutMs : root.popupTimeoutMs
+            "timeoutMs": timeoutMs
         };
 
     }
 
     function add(notification) {
         if (!notification) return;
+        const initialState = root.batteryState(notification);
+        if (root.isBatteryConnectedState(initialState)) {
+            // A connected notice only updates an alert that is still on
+            // screen. A fresh notification means that alert is already gone.
+            root.dismissedBatterySeverity = 0;
+            return;
+        }
+        const initialRank = root.batteryAlertRank(initialState);
+        if (initialRank > 0 && initialRank <= root.dismissedBatterySeverity) {
+            // Do not pop the alert back up for declining updates after the
+            // user dismissed the same or a more severe warning.
+            return;
+        }
         notification.tracked = true;
         root.sequence += 1;
         const key = root.sessionKey + "-" + notification.id + "-" + root.sequence;
-        const item = root.snapshot(notification, key);
+        const item = root.snapshot(notification, key, -1);
+        let latest = item;
         let closed = false;
         let watchedActions = [];
         function refresh() {
@@ -267,7 +330,12 @@ Scope {
                 if (watchedActions.indexOf(action) < 0) action.textChanged.connect(scheduleRefresh);
             }
             watchedActions = currentActions.slice();
-            const updated = root.snapshot(notification, key);
+            const previous = root.notifications.find(n => n.key === key);
+            const updated = root.snapshot(notification, key,
+                previous && previous.batteryLevel >= 0 ? previous.batteryLevel : -1);
+            latest = updated;
+            if (root.isBatteryConnectedState(updated.batteryState))
+                root.dismissedBatterySeverity = 0;
             const visible = root.notifications.some(n => n.key === key);
             root.notifications = root.notifications.map(n => n.key === key ? updated : n);
             if (updated.actions.length > 0 || updated.hasInlineReply)
@@ -290,11 +358,17 @@ Scope {
         notification.desktopEntryChanged.connect(scheduleRefresh);
         notification.hasInlineReplyChanged.connect(scheduleRefresh);
         notification.inlineReplyPlaceholderChanged.connect(scheduleRefresh);
+        notification.hintsChanged.connect(scheduleRefresh);
         watchedActions = (notification.actions || []).slice();
         for (const action of watchedActions) action.textChanged.connect(scheduleRefresh);
 
-        notification.closed.connect(() => {
+        notification.closed.connect(reason => {
             closed = true;
+            if (reason === NotificationCloseReason.Dismissed) {
+                const rank = root.batteryAlertRank(latest.batteryState);
+                if (rank > root.dismissedBatterySeverity)
+                    root.dismissedBatterySeverity = rank;
+            }
             root.remove(item.key);
             root.forgetActionable(item.key);
         });

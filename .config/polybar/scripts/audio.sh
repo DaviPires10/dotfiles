@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
 
+json=0
+for arg in "$@"; do
+    case "$arg" in
+        --json) json=1 ;;
+        *)
+            printf 'usage: %s [--json]\n' "$0" >&2
+            exit 2
+            ;;
+    esac
+done
+
 ICON_HEADPHONES=""
 ICON_BLUETOOTH="󰂰"
 ICON_HDMI=""
@@ -7,29 +18,61 @@ ICON_MUTED="󰸈"
 ICON_MUTED_HEADPHONES="󰟎"
 
 render() {
-    local sink port volume mute icon pct text is_headphones=0 vol_line mute_line
+    local sink port volume=0 mute="" icon pct text is_headphones=0 output_type=speaker
+    local sinks line mute_val="" vol_line="" in_target=0
 
     sink=$(pactl get-default-sink 2>/dev/null)
-    [[ -n "$sink" ]] || { echo; return; }
+    if [[ -z "$sink" ]]; then
+        if (( json )); then
+            printf '{"output":"none","muted":true,"volume":0}\n'
+        else
+            echo
+        fi
+        return
+    fi
 
     if [[ "$sink" == *bluez* ]]; then
+        output_type="bluetooth"
+    fi
+
+    sinks=$(pactl list sinks 2>/dev/null)
+    while IFS= read -r line; do
+        case "$line" in
+            "Sink #"*) in_target=0 ;;
+            $'\tName: '*)
+                if [[ "${line#*Name: }" == "$sink" ]]; then
+                    in_target=1
+                else
+                    in_target=0
+                fi ;;
+        esac
+        (( in_target )) || continue
+        case "$line" in
+            *$'\tMute: '*) mute_val="${line##*Mute: }" ;;
+            *$'\tVolume: '*) vol_line="$line" ;;
+            *$'\tActive Port: '*) port="${line#*Active Port: }" ;;
+        esac
+    done <<< "$sinks"
+
+    [[ "$vol_line" =~ ([0-9]+)% ]] && volume=${BASH_REMATCH[1]}
+    mute="$mute_val"
+
+    if [[ "$output_type" == "bluetooth" ]]; then
         icon="$ICON_BLUETOOTH"
     else
-        port=$(pactl list sinks 2>/dev/null | awk -v s="$sink" '
-            $1 == "Name:" && $2 == s { f=1 }
-            f && $1 == "Active" && $2 == "Port:" { print $3; exit }
-        ')
         case "$port" in
-            *hdmi*)                icon="$ICON_HDMI" ;;
-            *headphone*|*headset*) icon="$ICON_HEADPHONES"; is_headphones=1 ;;
-            *)                     icon="" ;;
+            *hdmi*)                icon="$ICON_HDMI"; output_type="hdmi" ;;
+            *headphone*|*headset*) icon="$ICON_HEADPHONES"; is_headphones=1; output_type="headphones" ;;
+            *)                     icon=""; output_type="speaker" ;;
         esac
     fi
 
-    vol_line=$(pactl get-sink-volume "$sink" 2>/dev/null)
-    [[ "$vol_line" =~ ([0-9]+)% ]] && volume=${BASH_REMATCH[1]} || volume=0
-    mute_line=$(pactl get-sink-mute "$sink" 2>/dev/null)
-    mute=${mute_line##* }
+    if (( json )); then
+        local muted=false
+        [[ "$mute" == "yes" ]] && muted=true
+        printf '{"output":"%s","muted":%s,"volume":%d}\n' "$output_type" "$muted" "$volume"
+        return
+    fi
 
     if [[ "$mute" == "yes" ]]; then
         if (( is_headphones )); then

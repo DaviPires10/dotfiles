@@ -14,7 +14,8 @@ pragma ComponentBehavior: Bound
 ShellRoot {
     id: root
 
-    // 1x1 top-left anchor used by every PopupWindow in the shell.
+    // Invisible top-left anchor used by every PopupWindow in the shell.
+    // Keep it zero-sized and ignored so i3 does not reserve a 1px dock strip.
     PanelWindow {
         id: anchorWindow
 
@@ -23,9 +24,9 @@ ShellRoot {
             left: true
         }
 
-        implicitWidth: 1
-        implicitHeight: 1
-        exclusiveZone: 0
+        implicitWidth: 0
+        implicitHeight: 0
+        exclusionMode: ExclusionMode.Ignore
         focusable: false
         color: Theme.transparent
     }

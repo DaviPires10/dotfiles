@@ -22,6 +22,10 @@ copy_to_clipboard() {
     fi
 }
 
+notify() {
+    notify-send -e -a "Clipboard" -h string:x-quickshell-skip-history:1 "$@"
+}
+
 # Populate favorites/decoded_lines arrays from the favorites file.
 load_favorites() {
     local favorite decoded
@@ -59,24 +63,24 @@ case "${main_action}" in
     selected_item=$(cliphist list | rofi_dmenu 'entry { placeholder: "History...";}')
     if [[ -n "${selected_item}" ]]; then
         printf '%s\n' "${selected_item}" | cliphist decode | copy_to_clipboard
-        notify-send "Copied to clipboard."
+        notify "Copied to clipboard"
     fi
     ;;
 "Delete")
     selected_item=$(cliphist list | rofi_dmenu 'entry { placeholder: "Delete...";}')
     if [[ -n "${selected_item}" ]]; then
         printf '%s\n' "${selected_item}" | cliphist delete
-        notify-send "Deleted."
+        notify "Deleted from history"
     fi
     ;;
 "View Favorites")
     if encoded_favorite=$(pick_favorite "View Favorites"); then
         printf '%s' "${encoded_favorite}" | base64 --decode | copy_to_clipboard
-        notify-send "Copied to clipboard."
+        notify "Favorite copied to clipboard"
     else
         case $? in
-            2) notify-send "No favorites." ;;
-            3) notify-send "Error: Selected favorite not found." ;;
+            2) notify "No favorites" "Save items from history to use them here" ;;
+            3) notify "Favorite not found" "Selected item is no longer saved" ;;
         esac
     fi
     ;;
@@ -88,10 +92,10 @@ case "${main_action}" in
         if [[ -n "${item}" ]]; then
             encoded_item=$(printf '%s\n' "${item}" | cliphist decode | base64 -w 0)
             if grep -Fxq -- "${encoded_item}" "${favoritesFile}" 2>/dev/null; then
-                notify-send "Item is already in favorites."
+                notify "Already in favorites" "No changes made"
             else
                 printf '%s\n' "${encoded_item}" >> "${favoritesFile}"
-                notify-send "Added in favorites."
+                notify "Added to favorites"
             fi
         fi
         ;;
@@ -102,11 +106,11 @@ case "${main_action}" in
             else
                 grep -vF -x -- "${encoded_favorite}" "${favoritesFile}" > "${favoritesFile}.tmp" && mv "${favoritesFile}.tmp" "${favoritesFile}"
             fi
-            notify-send "Item removed from favorites."
+            notify "Removed from favorites"
         else
             case $? in
-                2) notify-send "No favorites to remove." ;;
-                3) notify-send "Error: Selected favorite not found." ;;
+                2) notify "No favorites" "Nothing to remove" ;;
+                3) notify "Favorite not found" "Selected item is no longer saved" ;;
             esac
         fi
         ;;
@@ -115,10 +119,10 @@ case "${main_action}" in
             confirm=$(printf '%s\n' "Yes" "No" | rofi_dmenu 'entry { placeholder: "Clear All Favorites?";}')
             if [[ "${confirm}" == "Yes" ]]; then
                 : > "${favoritesFile}"
-                notify-send "All favorites have been deleted."
+                notify "All favorites deleted"
             fi
         else
-            notify-send "No favorites to delete."
+            notify "No favorites" "Nothing to delete"
         fi
         ;;
     *)
@@ -131,7 +135,7 @@ case "${main_action}" in
     confirm=$(printf '%s\n' "Yes" "No" | rofi_dmenu 'entry { placeholder: "Clear Clipboard History?";}')
     if [[ "${confirm}" == "Yes" ]]; then
         cliphist wipe
-        notify-send "Clipboard history cleared."
+        notify "Clipboard history cleared"
     fi
     ;;
 *)

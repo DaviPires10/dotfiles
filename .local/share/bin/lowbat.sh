@@ -13,8 +13,10 @@ BUTTON_CMD="$DEFAULT_BUTTON_CMDL"
 DAEMON=false
 
 # Internal state
-NOTIFICATION_ID=9999
-STATE="none"          # "none", "low", "risky"
+ACTIVE_ID=""
+ACTION_PID=""
+STATE="none"          # "none", "low", "risky", "charging"
+LAST_LEVEL=""
 
 # ---------------------------- Helper Functions --------------------------
 print_help() {
@@ -55,28 +57,115 @@ get_status() {
     fi
 }
 
-# Send a notification with appropriate urgency and action
+cleanup() {
+    if [[ -n "${ACTION_PID:-}" ]]; then
+        kill "$ACTION_PID" 2>/dev/null || true
+    fi
+}
+
+# Send (or replace) the battery notification. The notification id returned by
+# notify-send is remembered so later updates edit the same on-screen card.
 send_notification() {
-    local urgency="$1"          # "low", "normal", "critical"
-    local action_label="$2"     # label for the action button, empty if none
-    local action_cmd="$3"       # command to run on action, empty if none
-    local percentage="$4"
-    local summary="Battery is running low"
-    local body="Current battery level: ${percentage}%"
+    local state="$1"
+    local percentage="$2"
+    local status="$3"
+    local urgency summary body hint_state timeout app_name
+    local action_label="" action_cmd=""
 
-    local cmd=("notify-send" "-r" "$NOTIFICATION_ID" "-u" "$urgency" "-a" "Low Battery" "-t" "0")
+    case "$state" in
+        low)
+            urgency="normal"
+            summary="Battery low"
+            body="${percentage}% remaining"
+            hint_state="low"
+            timeout=0
+            app_name="Low Battery"
+            ;;
+        risky)
+            urgency="critical"
+            summary="Battery critical"
+            body="${percentage}% remaining"
+            hint_state="critical"
+            timeout=0
+            app_name="Low Battery"
+            action_label="$BUTTON_TEXT"
+            action_cmd="$BUTTON_CMD"
+            ;;
+        charging|full)
+            urgency="low"
+            summary="Charger connected"
+            body="${percentage}% · ${status}"
+            hint_state="$state"
+            timeout=3000
+            app_name="Battery"
+            ;;
+        *)
+            return
+            ;;
+    esac
 
+    if [[ -n "$ACTION_PID" ]]; then
+        kill "$ACTION_PID" 2>/dev/null || true
+        ACTION_PID=""
+    fi
+
+    local cmd=("notify-send" "-p")
+    if [[ -n "$ACTIVE_ID" ]]; then
+        cmd+=("-r" "$ACTIVE_ID")
+    fi
+    cmd+=("-e" "-u" "$urgency" "-a" "$app_name" "-t" "$timeout"
+        "-h" "string:x-quickshell-battery-state:${hint_state}"
+        "-h" "int:x-quickshell-battery-level:${percentage}"
+        "-h" "string:x-quickshell-skip-history:1")
     if [[ -n "$action_label" && -n "$action_cmd" ]]; then
         cmd+=("-A" "${action_label}=${action_cmd}")
     fi
-
     cmd+=("$summary" "$body")
-    "${cmd[@]}"
+
+    local id=""
+    if [[ -n "$action_label" && -n "$action_cmd" ]]; then
+        # notify-send waits for action notifications; read its printed id in
+        # the background so battery updates and charger events are not blocked.
+        local id_file
+        id_file=$(mktemp "${TMPDIR:-/tmp}/lowbat-id.XXXXXX") || id_file=""
+        if [[ -z "$id_file" ]]; then
+            "${cmd[@]}" >/dev/null 2>&1 &
+            ACTION_PID=$!
+            return
+        fi
+        "${cmd[@]}" >"$id_file" 2>/dev/null &
+        local worker=$!
+        ACTION_PID="$worker"
+        for _ in {1..40}; do
+            if [[ -s "$id_file" ]]; then
+                IFS= read -r id < "$id_file" || true
+                [[ -n "$id" ]] && break
+            fi
+            if ! kill -0 "$worker" 2>/dev/null; then
+                if [[ -s "$id_file" ]]; then
+                    IFS= read -r id < "$id_file" || true
+                fi
+                break
+            fi
+            sleep 0.05
+        done
+        rm -f "$id_file"
+    else
+        local output
+        output=$("${cmd[@]}" 2>/dev/null) || true
+        id="${output%%$'\n'*}"
+    fi
+
+    if [[ "$id" =~ ^[0-9]+$ ]]; then
+        ACTIVE_ID="$id"
+    fi
 }
 
 # Main loop: checks battery and shows/hides notifications
 main_loop() {
-    local cap status new_state
+    trap cleanup EXIT
+    trap 'exit 0' INT TERM
+    local cap status new_state alert_state notify_state
     while true; do
         cap=$(get_capacity)
         status=$(get_status)
@@ -86,32 +175,45 @@ main_loop() {
             exit 1
         fi
 
-        new_state="none"
-        if [[ "$cap" -le "$LOW_LEVEL" && "$status" != "Charging" ]]; then
-            if [[ "$cap" -le "$RISK_LEVEL" ]]; then
-                new_state="risky"
+        if [[ "$status" == "Charging" || "$status" == "Full" ]]; then
+            if [[ "$STATE" == "low" || "$STATE" == "risky" ]]; then
+                # An alert is active: turn it into the green connected notice,
+                # which the shell dismisses after a short timeout.
+                notify_state="charging"
+                [[ "$status" == "Full" ]] && notify_state="full"
+                send_notification "$notify_state" "$cap" "$status"
+                STATE="charging"
+                LAST_LEVEL="$cap"
+            elif [[ "$STATE" != "charging" ]]; then
+                STATE="charging"
+                LAST_LEVEL="$cap"
+            fi
+        else
+            alert_state="none"
+            if [[ "$cap" -le "$LOW_LEVEL" ]]; then
+                if [[ "$cap" -le "$RISK_LEVEL" ]]; then
+                    alert_state="risky"
+                else
+                    alert_state="low"
+                fi
+            fi
+
+            if [[ "$alert_state" == "none" ]]; then
+                STATE="none"
+                LAST_LEVEL="$cap"
+            elif [[ "$alert_state" == "$STATE" ]]; then
+                if [[ "$cap" != "$LAST_LEVEL" ]]; then
+                    send_notification "$alert_state" "$cap" "$status"
+                    LAST_LEVEL="$cap"
+                fi
             else
-                new_state="low"
+                send_notification "$alert_state" "$cap" "$status"
+                STATE="$alert_state"
+                LAST_LEVEL="$cap"
             fi
         fi
 
-        if [[ "$new_state" != "$STATE" ]]; then
-            case "$new_state" in
-                none)
-                    STATE="none"
-                    ;;
-                low)
-                    send_notification "normal" "" "" "$cap"
-                    STATE="low"
-                    ;;
-                risky)
-                    send_notification "critical" "$BUTTON_TEXT" "$BUTTON_CMD" "$cap"
-                    STATE="risky"
-                    ;;
-            esac
-        fi
-
-        sleep 30
+        sleep 5
     done
 }
 

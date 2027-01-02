@@ -1,7 +1,25 @@
 #!/usr/bin/env bash
 
-SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
+SOURCE="${BASH_SOURCE[0]}"
+if [[ "$SOURCE" == */* ]]; then
+    SCRIPT_DIR="${SOURCE%/*}"
+else
+    SCRIPT_DIR="."
+fi
 INI_FILE="$SCRIPT_DIR/../colors.ini"
+
+json=0
+watch=0
+for arg in "$@"; do
+    case "$arg" in
+        --json) json=1 ;;
+        --watch) watch=1 ;;
+        *)
+            printf 'usage: %s [--json] [--watch]\n' "$0" >&2
+            exit 2
+            ;;
+    esac
+done
 
 foreground=""
 while IFS='=' read -r key value; do
@@ -17,15 +35,7 @@ printf -v FG_COLOR "#%02X%02X%02X" \
     $((255 - 16#${hex:4:2}))
 BG_COLOR="$foreground"
 
-prev=""
-render() {
-    local out active
-    active=$(i3-msg -t get_workspaces | jq -r '.[] | select(.focused) | .name')
-    out=$(i3-msg -t get_tree | jq -r \
-        --arg BG_COLOR "$BG_COLOR" \
-        --arg FG_COLOR "$FG_COLOR" \
-        --arg ACTIVE_WS "$active" '
-
+JQ_ICON='
 def icon($class; $title):
   ($class // "") as $c
 | ($title // "") as $t
@@ -63,6 +73,16 @@ def icon($class; $title):
   elif   ($c|test("mcpelauncher-client"; "i")) then "󰍳 "
   else " "
   end;
+'
+
+prev=""
+render() {
+    local out active
+    active=$(i3-msg -t get_workspaces | jq -r '.[] | select(.focused) | .name')
+    out=$(i3-msg -t get_tree | jq -r \
+        --arg BG_COLOR "$BG_COLOR" \
+        --arg FG_COLOR "$FG_COLOR" \
+        --arg ACTIVE_WS "$active" "$JQ_ICON"'
 
 [
   recurse(.nodes[]?)
@@ -120,8 +140,69 @@ def icon($class; $title):
     echo "$out"
 }
 
-render
+prev_json=""
+render_json() {
+    local workspaces tree out
+    workspaces=$(i3-msg -t get_workspaces) || return
+    tree=$(i3-msg -t get_tree) || return
+    out=$(jq -cn \
+        --argjson workspaces "$workspaces" \
+        --argjson tree "$tree" "$JQ_ICON"'
 
-while IFS= read -r _; do
+[
+  $workspaces[]
+  | select(.name != "__i3_scratch")
+  | . as $ws
+  | {
+      name: $ws.name,
+      focused: ($ws.focused // false),
+      visible: ($ws.visible // false),
+      urgent: ($ws.urgent // false),
+      output: ($ws.output // ""),
+      icons: (
+        [
+          $tree
+          | recurse(.nodes[]?, .floating_nodes[]?)
+          | select(.type == "workspace" and .name == $ws.name)
+          | recurse(.nodes[]?, .floating_nodes[]?)
+          | select(.window_properties)
+          | icon(.window_properties.class; .name)
+        ] | join("")
+      )
+    }
+] as $list
+| {
+    focused: (first($list[] | select(.focused) | .name) // ""),
+    title: (
+      first(
+        $tree
+        | recurse(.nodes[]?, .floating_nodes[]?)
+        | select(.focused == true and .window != null)
+        | .name
+      ) // ""
+    ),
+    workspaces: $list
+  }') || return
+    [[ "$out" == "$prev_json" ]] && return
+    prev_json="$out"
+    echo "$out"
+}
+
+if (( json )); then
+    if (( watch )); then
+        coproc I3_SUB { exec i3-msg -t subscribe -m '[ "workspace", "window" ]'; }
+        render_json
+        while IFS= read -r -u "${I3_SUB[0]}" _; do
+            render_json
+        done
+    else
+        render_json
+    fi
+    exit 0
+fi
+
+coproc I3_SUB { exec i3-msg -t subscribe -m '[ "workspace", "window" ]'; }
+render
+while IFS= read -r -u "${I3_SUB[0]}" _; do
     render
-done < <(i3-msg -t subscribe '[ "workspace", "window" ]')
+done
